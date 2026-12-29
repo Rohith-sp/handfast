@@ -22,19 +22,21 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Accessibility passes its live test with a Qt window: reading controls, pressing a button, checking a box, focusing a text box and typing into it. Passwords, hidden and disabled controls are handled. The accessibility setting is off again afterwards. Reading KCalc and KWrite also worked, in 80 to 150 ms.
 - Text typed right after a shortcut in a newly focused window could arrive first. Fixed by a longer wait, see decision 8.
 - Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. A real lock and unlock on KDE also worked on 2026-12-29: handfast saw both within about 20 ms of KDE reporting them, refused to list windows while locked, images showed the lock screen and not the desktop, and the same session went on afterwards. Not tested: sending input after a real unlock, GNOME.
-- The X11 backend passes all five live tests in a virtual X server with Openbox. Untested: a real X11 desktop, several monitors, other window managers, a second keyboard layout.
+- The X11 backend passes all five live tests in a virtual X server with Openbox. Four of them passed again on 2026-12-29 after key codes moved to a shared module, without the lock screen test. The Wayland live tests have not been repeated since that move. Untested: a real X11 desktop, several monitors, other window managers, a second keyboard layout.
 - Wayland dropped text longer than 254 bytes. Fixed, and all five live tests passed on Wayland on 2026-12-29 after the fix.
 - `stops_at_the_lock_screen` failed twice in the last Wayland runs: once before the test waited for its window to be drawn, and once when the owner was typing. It passed the three runs after that.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - The saved permission survives a reboot. On 2026-12-29, after a restart, `clicks_corners_and_types` opened a session in 28 ms with no dialog and passed. This completes the Phase 1 exit test on Fedora KDE.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
-- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. The Windows backend was written after that and has not been through CI yet. macOS has no backend, so CI only covers the shared code there.
+- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. It passed again on 2026-12-29 with the Windows backend. macOS has no backend, so CI only covers the shared code there.
 - Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
-- The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. It compiles without warnings for Windows. It has never run, and its unit tests have not run either.
+- The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. On 2026-12-29 its four live tests and the pointer precision test passed on GitHub's Windows machine, which has a usable 1024x768 desktop. Untested: a real lock, several screens, other scales, and a real PC.
 - Not built yet: window control outside KDE on Wayland, macOS backend.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
 Later phases: the owner wants the whole system to work by voice, see decision 16.
 
-Next step: push, so that CI runs the Windows unit tests. Then run the Windows backend for the first time. `tests/live.rs` depends on Linux tools, so it needs a Windows version. Find out whether GitHub's Windows machines have a usable desktop for it. After that, the macOS backend.
+The Windows live tests run through the `Windows live tests` workflow, on pushes to the `windows-live` branch or by hand.
+
+Next step: merge `windows-live`, then the macOS backend.

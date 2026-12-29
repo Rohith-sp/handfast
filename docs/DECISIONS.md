@@ -152,7 +152,7 @@ The owner agreed to these limits on 2026-12-29:
 
 ## 17. Windows backend: plain Win32 calls through the `windows` crate (2026-12-29)
 
-Written on Linux and checked only with the compiler and Clippy for `x86_64-pc-windows-msvc`. Nothing here has run on Windows yet, so everything below is a design and not a result. It needs Windows 10 version 1703 or later.
+Tested only on GitHub's `windows-latest` machine on 2026-12-29, with one 1024x768 screen: the live tests for clicks, text, windows and controls passed. It needs Windows 10 version 1703 or later.
 
 - `unsafe` stays forbidden in the workspace. `crates/desktop` has its own lint settings, because every Win32 call is unsafe. Only `src/windows` allows it, and Clippy requires a comment on each block.
 - Images come from GDI, compared every 30 ms like on X11. Desktop Duplication would be faster, but needs a graphics device and handling for its loss.
@@ -165,10 +165,13 @@ Written on Linux and checked only with the compiler and Clippy for `x86_64-pc-wi
 - UI Automation runs on its own thread, because an app that hangs can block it. The names of actions are fixed, such as `Press` and `Toggle`. The kind of a control is in the user's language.
 - Whether a control is a password box is checked before its value is requested. The text of a document is left out if there is a password box in it. This relies on apps marking those boxes.
 
-To check in the first run on Windows:
+- Windows maps 65536 pointer steps onto the width of all screens. With that, the pointer landed on the exact pixel in every column and row, by comparing with `GetCursorPos`.
 
-- The pointer lands on the right pixel at the corners and in the middle, by comparing with `GetCursorPos`. The backend assumes that Windows maps 65536 steps onto the width of all screens. If it uses 65535 steps onto the last pixel instead, clicks could land one pixel short.
-- Keys held during a lock are up after the unlock.
+Not tested yet:
+
+- A real lock: whether it is noticed, and whether keys held during it are up after the unlock.
+- Several screens, and screens that are not at 100%.
+- A real Windows desktop with a person's apps.
 - Browsers do not show password contents, not even as dots.
 
 Known limits: Windows blocks input to programs that run as administrator, without always reporting it. It also blocks access to its own permission prompts. Store apps can appear under the name `ApplicationFrameHost`.

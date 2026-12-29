@@ -102,7 +102,7 @@ There will be no telemetry. Two kinds of data will leave your machine: prompts a
 | Linux, KDE Plasma on Wayland | works, tested on Fedora 44 with one screen at scale 1 |
 | Linux, X11 | written, tested only in a virtual X server |
 | Linux, GNOME on Wayland | untested, and window control is missing |
-| Windows | in progress, not yet run on a real machine |
+| Windows | works in automated tests on Windows Server, untested on a real PC |
 | macOS | planned |
 
 ## Development
