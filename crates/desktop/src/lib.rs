@@ -17,6 +17,8 @@ pub enum Error {
     PermissionDenied,
     #[error("the desktop session ended, so screen and input access must be requested again")]
     SessionClosed,
+    #[error("the screen is locked")]
+    Locked,
     #[error("the desktop did not offer {0}")]
     Missing(&'static str),
     #[error("{0} is outside every shared screen")]
@@ -118,6 +120,12 @@ pub struct Controls {
 /// stop request can call [`Desktop::release_all`] while another thread works.
 pub trait Desktop: Send + Sync {
     fn screens(&self) -> &[Screen];
+
+    /// Whether the screen is locked. While it is, only [`Desktop::frame`] and
+    /// [`Desktop::release_all`] work, and the rest fails with
+    /// [`Error::Locked`]. If the system does not report its lock state, this
+    /// fails and nothing is held back.
+    fn locked(&self) -> Result<bool>;
 
     /// The newest image of `screens()[screen]`. With `after`, waits up to
     /// `timeout` for a frame with a higher sequence number.

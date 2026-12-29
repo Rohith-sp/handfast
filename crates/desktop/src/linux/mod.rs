@@ -2,6 +2,7 @@ mod accessibility;
 mod capture;
 mod input;
 mod kwin;
+mod lock;
 mod portal;
 
 use crate::{Desktop, Error, Result};

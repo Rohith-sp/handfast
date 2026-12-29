@@ -117,3 +117,12 @@ Apps share their controls only while the desktop's `IsEnabled` setting is on. Th
 
 - The desktop saves this setting (`toolkit-accessibility` in GSettings). If handfast is killed, it stays on, even after a reboot, and the next session sees it as already on and leaves it that way. To turn it off by hand: `gsettings set org.gnome.desktop.interface toolkit-accessibility false`.
 - Chromium and Electron apps may look at the separate screen reader setting. handfast does not change that one, because it could start a screen reader.
+
+## 13. A locked screen stops everything except images and releasing keys (2026-12-29)
+
+The lock state comes from `LockedHint` in systemd's login service. KDE and GNOME are both meant to set it, so one check should cover both. Signals keep it current, so input does not wait for a query.
+
+- While locked, input is refused, so typed text cannot land in the password box. Held keys are released when the lock starts.
+- Reading windows and controls is refused too. Otherwise someone could read what the lock screen is hiding.
+- The lock state arrives a moment after the lock itself, so input sent in that moment is not stopped.
+- On Linux systems without this service, `locked()` fails and nothing is held back.

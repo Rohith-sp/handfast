@@ -1,6 +1,9 @@
 //! One desktop portal session that carries both screen images and input.
 
-use super::{accessibility::Accessibility, capture::Capture, input::Input, kwin::Kwin, system};
+use super::{
+    accessibility::Accessibility, capture::Capture, input::Input, kwin::Kwin, lock::LockWatch,
+    system,
+};
 use crate::{
     Button, Controls, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window,
     WindowAction,
@@ -17,7 +20,11 @@ use std::{
     io::{ErrorKind, Write},
     os::unix::{fs::OpenOptionsExt, net::UnixStream},
     path::{Path, PathBuf},
-    sync::{Arc, mpsc},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
     thread::JoinHandle,
     time::Duration,
 };
@@ -29,6 +36,8 @@ pub struct Portal {
     input: Arc<Input>,
     kwin: Option<Kwin>,
     accessibility: Accessibility,
+    /// Missing if the system does not report it.
+    locked: Option<Arc<AtomicBool>>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -39,6 +48,8 @@ struct Opened {
     input: Arc<Input>,
     kwin: Option<Kwin>,
     accessibility: Accessibility,
+    /// Missing if the system does not report it.
+    locked: Option<Arc<AtomicBool>>,
 }
 
 impl Portal {
@@ -67,6 +78,7 @@ impl Portal {
             input: opened.input,
             kwin: opened.kwin,
             accessibility: opened.accessibility,
+            locked: opened.locked,
             stop: Some(stop),
             thread: Some(thread),
         })
@@ -74,6 +86,15 @@ impl Portal {
 }
 
 impl Portal {
+    /// Keeps input out of the lock screen's password box, and keeps the
+    /// contents of windows hidden behind it.
+    fn unlocked(&self) -> Result<()> {
+        match &self.locked {
+            Some(locked) if locked.load(Ordering::SeqCst) => Err(Error::Locked),
+            _ => Ok(()),
+        }
+    }
+
     fn window_control(&self) -> Result<&Kwin> {
         self.kwin
             .as_ref()
@@ -97,31 +118,44 @@ impl Desktop for Portal {
     fn screens(&self) -> &[Screen] {
         &self.screens
     }
+    fn locked(&self) -> Result<bool> {
+        self.locked
+            .as_ref()
+            .map(|locked| locked.load(Ordering::SeqCst))
+            .ok_or(Error::Missing("the state of the lock screen"))
+    }
     fn frame(&self, screen: usize, after: Option<u64>, timeout: Duration) -> Result<Frame> {
         self.capture.frame(screen, after, timeout)
     }
     fn move_pointer(&self, to: Point) -> Result<()> {
+        self.unlocked()?;
         self.input.move_pointer(to)
     }
     fn button(&self, button: Button, pressed: bool) -> Result<()> {
+        self.unlocked()?;
         self.input.button(button, pressed)
     }
     fn scroll(&self, right: i32, down: i32) -> Result<()> {
+        self.unlocked()?;
         self.input.scroll(right, down)
     }
     fn key(&self, key: Key, pressed: bool) -> Result<()> {
+        self.unlocked()?;
         self.input.key(key, pressed)
     }
     fn type_text(&self, text: &str) -> Result<()> {
+        self.unlocked()?;
         self.input.type_text(text)
     }
     fn release_all(&self) -> Result<()> {
         self.input.release_all()
     }
     fn windows(&self) -> Result<Vec<Window>> {
+        self.unlocked()?;
         self.window_control()?.windows()
     }
     fn control_window(&self, id: &str, action: WindowAction) -> Result<()> {
+        self.unlocked()?;
         self.window_control()?.control(id, action)
     }
     fn controls(&self, window: &str) -> Result<Controls> {
@@ -133,6 +167,7 @@ impl Desktop for Portal {
         self.accessibility.controls(window, others)
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
+        self.unlocked()?;
         self.accessibility.invoke(control, action)
     }
 }
@@ -144,13 +179,15 @@ async fn serve(
     opened: mpsc::Sender<Result<Opened>>,
     mut stopped: oneshot::Receiver<()>,
 ) {
-    let (ready, session, mut events) = match connect(&token).await {
+    let mut lock = LockWatch::start().await.ok();
+    let (mut ready, session, mut events) = match connect(&token).await {
         Ok(parts) => parts,
         Err(error) => {
             let _ = opened.send(Err(error));
             return;
         }
     };
+    ready.locked = lock.as_ref().map(LockWatch::state);
     let input = ready.input.clone();
     let accessibility = ready.accessibility.clone();
     let closed = session.receive_closed().await;
@@ -161,6 +198,16 @@ async fn serve(
             tokio::select! {
                 _ = &mut stopped => break,
                 _ = closed.next() => break,
+                locked = async {
+                    match &mut lock {
+                        Some(lock) => lock.changed().await,
+                        None => std::future::pending().await,
+                    }
+                } => match locked {
+                    Some(true) => { let _ = input.release_all(); }
+                    Some(false) => {}
+                    None => break,
+                },
                 event = events.next() => match event {
                     Some(Ok(event)) => if input.handle(event).is_err() { break },
                     _ => break,
@@ -292,6 +339,7 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
         input,
         kwin,
         accessibility: Accessibility::new(),
+        locked: None,
     };
     Ok((opened, session, events))
 }

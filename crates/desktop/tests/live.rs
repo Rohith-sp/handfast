@@ -7,7 +7,8 @@
 #![allow(clippy::unwrap_used)]
 
 use handfast_desktop::{
-    Button, Control, Desktop, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction, open,
+    Button, Control, Desktop, Error, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction,
+    open,
 };
 use std::{
     io::{BufRead, BufReader},
@@ -330,4 +331,68 @@ fn reads_and_invokes_controls() {
     assert!(desktop.invoke(&save, "Press").is_err());
     drop(desktop);
     assert_eq!(accessibility_on(), was_on);
+}
+
+/// Reports the session as locked without locking it. Desktops only write this
+/// value, so nothing else happens. Dropping it reports unlocked again.
+struct PretendLocked;
+
+impl PretendLocked {
+    fn set(locked: bool) {
+        let status = Command::new("busctl")
+            .args(["call", "org.freedesktop.login1"])
+            .arg("/org/freedesktop/login1/session/auto")
+            .args(["org.freedesktop.login1.Session", "SetLockedHint", "b"])
+            .arg(locked.to_string())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+}
+
+impl Drop for PretendLocked {
+    fn drop(&mut self) {
+        Self::set(false);
+    }
+}
+
+#[test]
+#[ignore = "controls the real desktop"]
+fn stops_at_the_lock_screen() {
+    let (_turn, desktop) = connect();
+    let desktop = &*desktop;
+    assert!(!desktop.locked().unwrap(), "unlock the screen first");
+    let wait = |locked| {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while desktop.locked().unwrap() != locked {
+            assert!(Instant::now() < deadline, "still not locked: {locked}");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    let window = Window::open(&[]);
+    click(desktop, TEXT_BOX);
+    desktop.key(Key::Shift, true).unwrap();
+    window.expect("shift down");
+
+    PretendLocked::set(true);
+    let pretend = PretendLocked;
+    wait(true);
+    window.expect("shift up");
+    let blocked = |result: Result<(), Error>| assert!(matches!(result, Err(Error::Locked)));
+    blocked(desktop.type_text("no"));
+    blocked(desktop.key(Key::Enter, true));
+    blocked(desktop.click(Button::Left));
+    blocked(desktop.scroll(0, 1));
+    blocked(desktop.move_pointer(Point { x: 5.0, y: 5.0 }));
+    blocked(desktop.windows().map(drop));
+    blocked(desktop.control_window("any", WindowAction::Focus));
+    blocked(desktop.controls("any").map(drop));
+    blocked(desktop.invoke(":1.1/any", "Press"));
+    desktop.release_all().unwrap();
+    desktop.frame(0, None, Duration::from_secs(3)).unwrap();
+
+    drop(pretend);
+    wait(false);
+    desktop.type_text("yes").unwrap();
+    window.expect("text yes");
 }
