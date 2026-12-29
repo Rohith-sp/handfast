@@ -7,7 +7,7 @@
 
 handfast is an open-source desktop agent written in Rust. You give it a task by text or voice, and it works through your shell, files, browser and apps to get it done. You can watch, approve or stop it from your phone, even when the phone and the PC are on different networks.
 
-> **Status: early development.** There is nothing to install yet. The desktop control layer works on Fedora KDE. The agent, web interfaces and relay are designed but not built. [PROGRESS.md](PROGRESS.md) has the details.
+> **Status: early development.** There is nothing to install yet. The desktop control layer works on Fedora KDE and passes automated tests on X11, Windows and macOS. The agent, web interfaces and relay are designed but not built. [PROGRESS.md](PROGRESS.md) has the details.
 
 [Features](#planned-features) · [Architecture](#architecture) · [Safety](#safety) · [Platforms](#platforms) · [Development](#development) · [Roadmap](#roadmap)
 
@@ -42,8 +42,7 @@ flowchart TB
             tools["Shell, files, browser, MCP"]
             desktop["Desktop interface<br/>screen, input, windows, controls"]
         end
-        systems["Wayland portals · X11 · Windows"]
-        mac["macOS"]
+        systems["Wayland portals · X11 · Windows · macOS"]
     end
 
     model["Model provider<br/>hosted or local"]
@@ -59,12 +58,11 @@ flowchart TB
     policy <-.->|"approval"| daemon
     daemon -.->|"stop: release all keys"| desktop
     desktop --> systems
-    desktop --> mac
 
     classDef progress fill:#1a7f37,stroke:#116329,color:#ffffff
     classDef planned fill:#eaeef2,stroke:#8c959f,color:#24292f,stroke-dasharray:4 3
     class desktop,systems progress
-    class phone,relay,web,daemon,agent,policy,tools,mac planned
+    class phone,relay,web,daemon,agent,policy,tools planned
     style model fill:#ffffff,stroke:#8c959f,color:#24292f
 ```
 
@@ -103,7 +101,7 @@ There will be no telemetry. Two kinds of data will leave your machine: prompts a
 | Linux, X11 | written, tested only in a virtual X server |
 | Linux, GNOME on Wayland | untested, and window control is missing |
 | Windows | works in automated tests on Windows Server, untested on a real PC |
-| macOS | planned |
+| macOS 14 or later | works in automated tests on a hosted Mac, untested on a personal one |
 
 ## Development
 
@@ -126,7 +124,7 @@ These commands do not touch your screen. The live tests in `crates/desktop/tests
 ## Roadmap
 
 - [x] **Phase 0:** test the risky parts: an encrypted relay, screen capture and pointer control
-- [ ] **Phase 1:** desktop control. Done on Fedora KDE, other systems in progress
+- [ ] **Phase 1:** desktop control. Works on Fedora KDE, and in automated tests on X11, Windows and macOS
 - [ ] **Phase 2:** agent, models, approvals and command line
 - [ ] **Phase 3:** setup website
 - [ ] **Phase 4:** phone app and remote control

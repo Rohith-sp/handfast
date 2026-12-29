@@ -154,7 +154,7 @@ The owner agreed to these limits on 2026-12-29:
 
 Tested only on GitHub's `windows-latest` machine on 2026-12-29, with one 1024x768 screen: the live tests for clicks, text, windows and controls passed. It needs Windows 10 version 1703 or later.
 
-- `unsafe` stays forbidden in the workspace. `crates/desktop` has its own lint settings, because every Win32 call is unsafe. Only `src/windows` allows it, and Clippy requires a comment on each block.
+- `unsafe` stays forbidden in the workspace. `crates/desktop` has its own lint settings, because every Win32 call is unsafe. Only `src/windows` and `src/macos` allow it, and Clippy requires a comment on each block.
 - Images come from GDI, compared every 30 ms like on X11. Desktop Duplication would be faster, but needs a graphics device and handling for its loss.
 - Each call switches its thread to real pixels, because the setting belongs to a thread and any thread may call the backend.
 - Keys are sent as scan codes, so `Key::Character` means a place on a US keyboard, as on Linux. Text is sent as Unicode and does not depend on the layout.
@@ -175,3 +175,22 @@ Not tested yet:
 - Browsers do not show password contents, not even as dots.
 
 Known limits: Windows blocks input to programs that run as administrator, without always reporting it. It also blocks access to its own permission prompts. Store apps can appear under the name `ApplicationFrameHost`.
+
+## 18. macOS backend: ScreenCaptureKit, Quartz events and the accessibility interface (2026-12-29)
+
+Tested only on GitHub's `macos-latest` machine on 2026-12-29, with one 1024x768 screen: the four live tests and the pointer test passed. It needs macOS 14 or later.
+
+- Images come from ScreenCaptureKit, because Apple deprecated the older calls. They are compared every 30 ms like on X11 and Windows.
+- The user must allow screen recording and accessibility in the system settings. macOS keeps these permissions, so `state_dir` is not used.
+- Two parts are not in Apple's documentation. `_AXUIElementGetWindow` gives the number of a window, because nothing public tells apart two windows with the same title. `CGSSessionScreenIsLocked` gives the lock state. A macOS update could break either.
+- `Key::Meta` is Command and `Key::Alt` is Option. Shortcuts are not translated, so the agent must use Command on macOS.
+- Each event names the held modifier keys, and clicks carry their count, because apps read both from the event.
+- macOS has no maximized state. The backend fills the screen below the menu bar and remembers the area from before. It covers the Dock.
+- Qt does not mark password boxes, it only describes them as "secure text field". The backend checks for that and for values made of dots. If macOS runs in another language and an app returns the password itself, it would be read.
+- Controls that are scrolled out of view are listed too, because macOS does not say which ones are visible.
+
+Not tested yet: a real lock, a Retina screen, several screens, the permission dialogs, double clicks, and a real Mac with a person's apps.
+
+## 19. Backends share the code for held keys, images and app requests (2026-12-29)
+
+`holding.rs` releases held keys at a lock and again after the unlock, on Windows and macOS. Its tests use a pretend system, so they run everywhere. `polling.rs` finds changed images on X11, Windows and macOS. `worker.rs` runs requests to apps on their own thread with a time limit, on Windows and macOS. The Wayland backend gets events instead and does not use them.

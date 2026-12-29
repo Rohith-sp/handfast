@@ -28,10 +28,12 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - The saved permission survives a reboot. On 2026-12-29, after a restart, `clicks_corners_and_types` opened a session in 28 ms with no dialog and passed. This completes the Phase 1 exit test on Fedora KDE.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
-- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. It passed again on 2026-12-29 with the Windows backend. macOS has no backend, so CI only covers the shared code there.
+- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. It passed again on 2026-12-29 with the Windows backend. It has not run with the macOS backend yet.
 - Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
 - The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. On 2026-12-29 its four live tests and the pointer precision test passed on GitHub's Windows machine, which has a usable 1024x768 desktop. Untested: a real lock, several screens, other scales, and a real PC.
-- Not built yet: window control outside KDE on Wayland, macOS backend.
+- The macOS backend is written, see decision 18. On 2026-12-29 its four live tests and the pointer test passed on GitHub's Mac. Untested: a real lock, a Retina screen, several screens, the permission dialogs, and a real Mac.
+- After held-key, image and worker code became shared, the live tests passed again on Windows and X11, without the lock screen test.
+- Not built yet: window control outside KDE on Wayland.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
@@ -39,4 +41,6 @@ Later phases: the owner wants the whole system to work by voice, see decision 16
 
 The Windows live tests run through the `Windows live tests` workflow, on pushes to the `windows-live` branch or by hand.
 
-Next step: merge `windows-live`, then the macOS backend.
+The macOS live tests run the same way, through `macOS live tests` and the `macos` branch.
+
+Next step: Phase 2, the agent core. Read the brief first. Still open from Phase 1: window control on GNOME, and the untested items above.
