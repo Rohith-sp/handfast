@@ -230,7 +230,7 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 
 ## 23. Desktop tools (2026-12-29)
 
-Tested only with a pretend `Desktop`, not on a real screen or with a real model.
+Tested with a pretend `Desktop` and in a virtual X server, not on a real screen or with a real model.
 
 - Every input names a window that the model has seen. Approvals happen in a terminal, which is then in front. So handfast brings the window to the front itself, waits until it is there, and sends nothing if the window has another title, app or process by then.
 - Terminals and launchers get no input, not even with approval, because that would get around the rules for commands. On Linux this includes every window whose process started handfast. Apps with a terminal inside, such as code editors, ask in every mode.

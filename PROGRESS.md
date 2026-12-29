@@ -32,6 +32,7 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
 - The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. On 2026-12-29 its four live tests and the pointer precision test passed on GitHub's Windows machine, which has a usable 1024x768 desktop. Untested: a real lock, several screens, other scales, and a real PC.
 - The macOS backend is written, see decision 18. On 2026-12-29 its four live tests and the pointer test passed on GitHub's Mac. Untested: a real lock, a Retina screen, several screens, the permission dialogs, and a real Mac.
+- Open problem on X11, found on 2026-12-29: in the virtual X server, Openbox sometimes takes every window out of its own list for up to about a second and then puts them back. The live tests `reads_and_invokes_controls`, `clicks_corners_and_types` and `controls_windows` then fail, in about a third of the runs. Skipping `types_many_different_characters` stopped the failures of `clicks_corners_and_types` in 18 runs. The cause is not known. Ruled out by tests: reused window numbers, a few changed key codes and single simulated key presses. The agent sends nothing while its window is missing. `tests/screen.rs` passed 20 of 20 runs.
 - After held-key, image and worker code became shared, the live tests passed again on Windows and X11, without the lock screen test.
 - Not built yet: window control outside KDE on Wayland.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
@@ -47,7 +48,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-Slices 1 to 4 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. Untested: a real model, and the desktop tools on a real or virtual screen. Next is slice 5.
+Slices 1 to 4 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. Next is slice 5.
 
 One commit for each slice, in this order:
 

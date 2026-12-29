@@ -14,7 +14,8 @@ An open-source desktop agent that works with any model and can be controlled fro
 - `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass before each commit.
 - `cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings` checks the Windows backend from Linux. It needs `rustup target add x86_64-pc-windows-msvc` and cannot run tests. Use `aarch64-apple-darwin` for macOS.
 - `cargo test -p handfast-desktop --test live -- --ignored --nocapture` takes over the real screen for about 10 seconds. Ask the owner first and wait for a yes. Never repeat it in a loop.
-- To run those tests without touching the screen, use a virtual X server: start `Xvfb` with `-screen 0 1920x1080x24` and `openbox` in it, set `DISPLAY` and `QT_QPA_PLATFORM=xcb`, and unset `WAYLAND_DISPLAY`. This covers the X11 backend only.
+- To run those tests without touching the screen, use a virtual X server: start `Xvfb :97 -screen 0 1920x1080x24 -extension GLX` without `DISPLAY` in its environment, because the NVIDIA driver would connect to the server from inside and hang it. Then start `openbox` in it, set `DISPLAY=:97` and `QT_QPA_PLATFORM=xcb`, and unset `WAYLAND_DISPLAY`. Keep the normal session bus, a private one cannot start accessibility. This covers the X11 backend only. Leave out `stops_at_the_lock_screen`, which changes a flag of the real session.
+- `cargo test -p handfast-agent --test screen -- --ignored` runs the agent's desktop tools in that virtual X server. It refuses to run on displays `:0` and `:1` and on Wayland.
 
 ## Layout
 

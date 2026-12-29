@@ -55,6 +55,7 @@ x11rb::atom_manager! {
         _NET_CLOSE_WINDOW,
         _NET_FRAME_EXTENTS,
         _NET_MOVERESIZE_WINDOW,
+        _NET_SUPPORTING_WM_CHECK,
         _NET_WM_NAME,
         _NET_WM_PID,
         _NET_WM_STATE,
@@ -605,21 +606,16 @@ impl Server {
             .numbers(self.root, atoms._NET_CLIENT_LIST_STACKING, AtomEnum::WINDOW)
             .map_err(failed)?;
         if clients.is_empty() {
-            // An empty desktop still has the property that names the active one.
-            let active = self
-                .connection
-                .get_property(
-                    false,
-                    self.root,
-                    atoms._NET_ACTIVE_WINDOW,
-                    AtomEnum::ANY,
-                    0,
-                    1,
-                )
-                .map_err(failed)?
-                .reply()
+            // Window managers name a window of their own here. After a crash
+            // the property stays, but the window is gone.
+            let own = self
+                .numbers(self.root, atoms._NET_SUPPORTING_WM_CHECK, AtomEnum::WINDOW)
                 .map_err(failed)?;
-            if active.type_ == NONE {
+            let runs = own.first().is_some_and(|own| {
+                self.numbers(*own, atoms._NET_SUPPORTING_WM_CHECK, AtomEnum::WINDOW)
+                    .is_ok_and(|same| same.first() == Some(own))
+            });
+            if !runs {
                 return Err(Error::Missing("window control"));
             }
         }
