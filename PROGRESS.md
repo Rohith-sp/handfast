@@ -26,13 +26,14 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Wayland dropped text longer than 254 bytes. Fixed, and all five live tests passed on Wayland on 2026-12-29 after the fix.
 - `stops_at_the_lock_screen` failed twice in the last Wayland runs: once before the test waited for its window to be drawn, and once when the owner was typing. It passed the three runs after that.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
+- The saved permission survives a reboot. On 2026-12-29, after a restart, `clicks_corners_and_types` opened a session in 28 ms with no dialog and passed. This completes the Phase 1 exit test on Fedora KDE.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
 - CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. Windows and macOS have no backend yet, so CI only covers the shared code there.
-- Untested: other display scales, several monitors, permission after a reboot, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
+- Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
 - Not built yet: window control outside KDE on Wayland, Windows and macOS backends.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
 Later phases: the owner wants the whole system to work by voice, see decision 16.
 
-Next step: after the owner reboots, check that opening a session needs no permission dialog. That completes the Phase 1 exit test. Run one live test for it, with the owner's go-ahead. Then the Windows and macOS backends.
+Next step: the Windows and macOS backends.
