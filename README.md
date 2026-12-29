@@ -4,7 +4,7 @@
 
 handfast is an open-source desktop agent written in Rust. You give it a task by text or voice, and it works through your shell, files, browser and apps to get it done. You can watch, approve or stop it from your phone, even when the phone and the PC are on different networks.
 
-> **Status: early development.** There is nothing to install yet. The design is settled and the first technical tests are under way. Everything under "What it will do" is the plan, not a list of working features. See [PROGRESS.md](PROGRESS.md) for where things stand.
+> **Status: early development.** There is nothing to install yet. The design is settled and the first technical tests have passed. Everything under "What it will do" is the plan, not a list of working features. See [PROGRESS.md](PROGRESS.md) for where things stand.
 
 ## What it will do
 
@@ -52,8 +52,8 @@ There will be no telemetry. Two kinds of data will leave your machine: prompts a
 
 ## Roadmap
 
-- [ ] **Phase 0:** test the risky parts. The encrypted relay works locally. Screen capture and input are next.
-- [ ] **Phase 1:** desktop control
+- [x] **Phase 0:** test the risky parts: an encrypted relay, screen capture and pointer control
+- [ ] **Phase 1:** desktop control (next)
 - [ ] **Phase 2:** agent, models, approvals and command line
 - [ ] **Phase 3:** setup website
 - [ ] **Phase 4:** phone app and remote control

@@ -57,3 +57,28 @@ From Cloudflare's Durable Objects pricing and limits pages:
 - 32 MiB maximum received message. Free plans must use SQLite-backed objects.
 
 Estimates: at 15 messages a second, the message limit allows about 37 hours a day. If a room is billed at 128 MB, the time limit allows about 28 hours a day of continuous streaming, shared across all rooms. One person streaming fits. A shared public relay for many users would not, so each user should deploy their own.
+
+## 6. Linux screen and input: portals with PipeWire and libei (2026-12-29)
+
+The spike passed on KDE Plasma 6.8.4 with `ashpd` 0.14.3, `reis` 0.7.1 and `pipewire` 0.10.1. One RemoteDesktop session carries both input and screen capture.
+
+| Check | Result |
+|---|---|
+| Capture a frame | passed. 1920x1080 BGRx in shared memory |
+| Move the pointer to 25% and 75% of the screen | passed. Captured frames show the cursor at 480,270 and 1440,810 |
+| Permission survives a new process | passed. The second run used the saved token, showed no dialog and started in 10 ms |
+
+Not tested: GPU buffers, fractional scaling, more than one monitor, GNOME, permission after a reboot, keyboard input, clicks.
+
+Rules that follow from the spike and the portal documentation:
+
+- Ask for persistence on the RemoteDesktop part of the session, never on ScreenCast.
+- A restore token works once. Save the new one after every start, readable only by the user.
+- The portal's `Notify*` methods cannot be mixed with libei in one session.
+- Match the libei region to the video stream by `mapping_id`, then map coordinates through that region.
+
+## 7. When each desktop backend is built (2026-12-29)
+
+- Phase 1: Wayland portals, tested on KDE.
+- After the Phase 1 exit test passes: X11, Windows and macOS behind the same interface.
+- Shared crates must not depend on Linux-only libraries. The keyring needs a cross-platform choice in place of `oo7`.
