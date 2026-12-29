@@ -1,7 +1,10 @@
 //! Input through the EI protocol, spoken over a connection from the portal.
 
 use super::{lock::LockState, system};
-use crate::{Button, Error, Key, Point, Rect, Result, Size};
+use crate::{
+    Button, Error, Key, Point, Rect, Result, Size,
+    key::{key_code, track},
+};
 use reis::{
     ei::{self, button::ButtonState, keyboard::KeyState},
     event::{Connection, Device, DeviceCapability, EiEvent},
@@ -253,13 +256,6 @@ fn interface<T: ei::Interface>(device: &Device, name: &'static str) -> Result<T>
     device.interface::<T>().ok_or(Error::Missing(name))
 }
 
-pub fn track(held: &mut Vec<u32>, code: u32, pressed: bool) {
-    held.retain(|other| *other != code);
-    if pressed {
-        held.push(code);
-    }
-}
-
 fn button_state(pressed: bool) -> ButtonState {
     if pressed {
         ButtonState::Press
@@ -285,70 +281,9 @@ fn pieces(mut text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-/// Key codes from the kernel's `input-event-codes.h`.
-pub fn key_code(key: Key) -> Option<u32> {
-    /// Finds `c` in a keyboard row whose codes run upwards from `first`.
-    fn row(c: char, keys: &str, first: u32) -> Option<u32> {
-        keys.chars()
-            .zip(first..)
-            .find_map(|(k, code)| (k == c).then_some(code))
-    }
-    Some(match key {
-        Key::Escape => 1,
-        Key::Backspace => 14,
-        Key::Tab => 15,
-        Key::Enter => 28,
-        Key::Ctrl => 29,
-        Key::Shift => 42,
-        Key::Alt => 56,
-        Key::Space => 57,
-        Key::Home => 102,
-        Key::Up => 103,
-        Key::PageUp => 104,
-        Key::Left => 105,
-        Key::Right => 106,
-        Key::End => 107,
-        Key::Down => 108,
-        Key::PageDown => 109,
-        Key::Insert => 110,
-        Key::Delete => 111,
-        Key::Meta => 125,
-        Key::Function(n @ 1..=10) => 58 + u32::from(n),
-        Key::Function(n @ 11..=12) => 76 + u32::from(n),
-        Key::Function(_) => return None,
-        Key::Character(c) => {
-            let c = c.to_ascii_lowercase();
-            return row(c, "1234567890-=", 2)
-                .or_else(|| row(c, "qwertyuiop[]", 16))
-                .or_else(|| row(c, "asdfghjkl;'`", 30))
-                .or_else(|| row(c, "\\zxcvbnm,./", 43));
-        }
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn key_codes_match_the_kernel() {
-        for (key, code) in [
-            (Key::Character('1'), 2),
-            (Key::Character('0'), 11),
-            (Key::Character('q'), 16),
-            (Key::Character('A'), 30),
-            (Key::Character('z'), 44),
-            (Key::Character('/'), 53),
-            (Key::Function(1), 59),
-            (Key::Function(10), 68),
-            (Key::Function(11), 87),
-            (Key::Function(12), 88),
-        ] {
-            assert_eq!(key_code(key), Some(code), "{key:?}");
-        }
-        assert_eq!(key_code(Key::Character('é')), None);
-        assert_eq!(key_code(Key::Function(13)), None);
-    }
 
     #[test]
     fn long_text_is_split_between_characters() {
@@ -362,14 +297,5 @@ mod tests {
         );
         assert_eq!(pieces("short").collect::<Vec<_>>(), ["short"]);
         assert_eq!(pieces("").count(), 0);
-    }
-
-    #[test]
-    fn held_keys_are_tracked_once() {
-        let mut held = Vec::new();
-        for (code, pressed) in [(29, true), (46, true), (29, true), (46, false)] {
-            track(&mut held, code, pressed);
-        }
-        assert_eq!(held, [29]);
     }
 }

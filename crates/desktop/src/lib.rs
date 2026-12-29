@@ -4,6 +4,8 @@ mod geometry;
 mod key;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(windows)]
+mod windows;
 
 pub use geometry::{Point, Rect, Size};
 pub use key::Key;
@@ -125,6 +127,10 @@ pub trait Desktop: Send + Sync {
     /// [`Desktop::release_all`] work, and the rest fails with
     /// [`Error::Locked`]. If the system does not report its lock state, this
     /// fails and nothing is held back.
+    ///
+    /// Windows keeps apps away from its lock screen. There, `frame` fails with
+    /// [`Error::Locked`] too, and `release_all` can fail. Keys that could not be
+    /// released are released after the unlock.
     fn locked(&self) -> Result<bool>;
 
     /// The newest image of `screens()[screen]`. With `after`, waits up to
@@ -178,8 +184,9 @@ pub fn open(state_dir: &Path) -> Result<Arc<dyn Desktop>> {
     #[cfg(target_os = "linux")]
     return linux::open(state_dir);
     #[cfg(not(target_os = "linux"))]
-    {
-        let _ = state_dir;
-        Err(Error::Unsupported(std::env::consts::OS.into()))
-    }
+    let _ = state_dir;
+    #[cfg(windows)]
+    return windows::open();
+    #[cfg(not(any(target_os = "linux", windows)))]
+    Err(Error::Unsupported(std::env::consts::OS.into()))
 }

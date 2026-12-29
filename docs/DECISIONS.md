@@ -149,3 +149,26 @@ The owner agreed to these limits on 2026-12-29:
 
 - Push-to-talk works everywhere. A wake word is optional, only on the PC, and off by default, because it keeps the microphone on. A phone web app cannot reliably listen in the background.
 - "Stop" always works by voice. Risky actions, such as deleting, paying or sending, need a tap or key press, because another person or a playing video could approve them by voice.
+
+## 17. Windows backend: plain Win32 calls through the `windows` crate (2026-12-29)
+
+Written on Linux and checked only with the compiler and Clippy for `x86_64-pc-windows-msvc`. Nothing here has run on Windows yet, so everything below is a design and not a result. It needs Windows 10 version 1703 or later.
+
+- `unsafe` stays forbidden in the workspace. `crates/desktop` has its own lint settings, because every Win32 call is unsafe. Only `src/windows` allows it, and Clippy requires a comment on each block.
+- Images come from GDI, compared every 30 ms like on X11. Desktop Duplication would be faster, but needs a graphics device and handling for its loss.
+- Each call switches its thread to real pixels, because the setting belongs to a thread and any thread may call the backend.
+- Keys are sent as scan codes, so `Key::Character` means a place on a US keyboard, as on Linux. Text is sent as Unicode and does not depend on the layout.
+- The session service (WTS) reports the lock state. It is read before each input. While keys are held, a thread also checks every 50 ms and releases them when the lock starts.
+- Windows keeps apps away from the lock screen. `frame` fails there, unlike on Linux, and never returns an older image. A release can be ignored as well, so everything that was held is released again after the unlock, before any new input.
+- Windows lets a program take the focus only after input, so focusing a window first sends an empty mouse event.
+- Suspended store apps and windows on other virtual desktops are not listed.
+- UI Automation runs on its own thread, because an app that hangs can block it. The names of actions are fixed, such as `Press` and `Toggle`. The kind of a control is in the user's language.
+- Whether a control is a password box is checked before its value is requested. The text of a document is left out if there is a password box in it. This relies on apps marking those boxes.
+
+To check in the first run on Windows:
+
+- The pointer lands on the right pixel at the corners and in the middle, by comparing with `GetCursorPos`. The backend assumes that Windows maps 65536 steps onto the width of all screens. If it uses 65535 steps onto the last pixel instead, clicks could land one pixel short.
+- Keys held during a lock are up after the unlock.
+- Browsers do not show password contents, not even as dots.
+
+Known limits: Windows blocks input to programs that run as administrator, without always reporting it. It also blocks access to its own permission prompts. Store apps can appear under the name `ApplicationFrameHost`.

@@ -12,9 +12,10 @@ An open-source desktop agent that works with any model and can be controlled fro
 ## Commands
 
 - `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass before each commit.
+- `cargo clippy --workspace --all-targets --target x86_64-pc-windows-msvc -- -D warnings` checks the Windows backend from Linux. It needs `rustup target add x86_64-pc-windows-msvc` and cannot run tests.
 - `cargo test -p handfast-desktop --test live -- --ignored --nocapture` takes over the real screen for about 10 seconds. Ask the owner first and wait for a yes. Never repeat it in a loop.
 - To run those tests without touching the screen, use a virtual X server: start `Xvfb` with `-screen 0 1920x1080x24` and `openbox` in it, set `DISPLAY` and `QT_QPA_PLATFORM=xcb`, and unset `WAYLAND_DISPLAY`. This covers the X11 backend only.
 
 ## Layout
 
-- `crates/desktop`: the `Desktop` interface, and one backend per system. `src/linux` has the Wayland portal backend and the X11 backend.
+- `crates/desktop`: the `Desktop` interface, and one backend per system. `src/linux` has the Wayland portal backend and the X11 backend. `src/windows` has the Windows backend, the only place where `unsafe` is allowed.

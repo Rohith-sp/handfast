@@ -50,6 +50,16 @@ impl Rect {
     }
 }
 
+/// Windows describes a pointer position as a number from 0 to 65535 along all
+/// screens together. Returns the number for the middle of a pixel, so rounding
+/// cannot reach the next one.
+#[cfg(any(windows, test))]
+pub fn absolute(pixel: i32, start: i32, length: i32) -> i32 {
+    let along = i64::from(pixel) - i64::from(start);
+    let length = i64::from(length.max(1));
+    ((2 * along + 1) * 65536 / (2 * length)).clamp(0, 65535) as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +136,16 @@ mod tests {
         let screen = rect(0, 0, 1920, 1080);
         assert_eq!(screen.point_from_image(1920, 0, size(1920, 1080)), None);
         assert_eq!(screen.point_from_image(0, 0, size(0, 0)), None);
+    }
+
+    #[test]
+    fn absolute_positions_return_to_the_same_pixel() {
+        for (start, length) in [(0, 1366), (0, 1920), (-2560, 4480), (-1097, 7680)] {
+            for pixel in start..start + length {
+                let position = i64::from(absolute(pixel, start, length));
+                let along = i64::from(pixel - start);
+                assert_eq!(position * i64::from(length) / 65536, along);
+            }
+        }
     }
 }

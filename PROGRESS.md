@@ -28,12 +28,13 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - The saved permission survives a reboot. On 2026-12-29, after a restart, `clicks_corners_and_types` opened a session in 28 ms with no dialog and passed. This completes the Phase 1 exit test on Fedora KDE.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
-- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. Windows and macOS have no backend yet, so CI only covers the shared code there.
+- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. The Windows backend was written after that and has not been through CI yet. macOS has no backend, so CI only covers the shared code there.
 - Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
-- Not built yet: window control outside KDE on Wayland, Windows and macOS backends.
+- The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. It compiles without warnings for Windows. It has never run, and its unit tests have not run either.
+- Not built yet: window control outside KDE on Wayland, macOS backend.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
 Later phases: the owner wants the whole system to work by voice, see decision 16.
 
-Next step: the Windows and macOS backends.
+Next step: push, so that CI runs the Windows unit tests. Then run the Windows backend for the first time. `tests/live.rs` depends on Linux tools, so it needs a Windows version. Find out whether GitHub's Windows machines have a usable desktop for it. After that, the macOS backend.

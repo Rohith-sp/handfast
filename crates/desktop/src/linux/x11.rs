@@ -2,13 +2,13 @@
 
 use super::{
     accessibility::Accessibility,
-    input::{key_code, track},
     lock::{LockState, LockWatch},
     system,
 };
 use crate::{
     Button, Controls, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window,
     WindowAction,
+    key::{key_code, track},
 };
 use std::{
     collections::{BTreeMap, HashMap},
