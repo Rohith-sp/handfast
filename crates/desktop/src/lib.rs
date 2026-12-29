@@ -1,11 +1,18 @@
 //! Screen capture and input behind one interface for every desktop system.
 
 mod geometry;
+#[cfg(any(windows, target_os = "macos", test))]
+mod holding;
 mod key;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+mod polling;
 #[cfg(windows)]
 mod windows;
+#[cfg(any(windows, target_os = "macos", test))]
+mod worker;
 
 pub use geometry::{Point, Rect, Size};
 pub use key::Key;
@@ -187,6 +194,8 @@ pub fn open(state_dir: &Path) -> Result<Arc<dyn Desktop>> {
     let _ = state_dir;
     #[cfg(windows)]
     return windows::open();
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
+    return macos::open();
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     Err(Error::Unsupported(std::env::consts::OS.into()))
 }

@@ -1,15 +1,13 @@
 //! Pointer and keyboard input through `SendInput`.
 
-use super::{lock::Lock, system};
+use super::{lock::is_locked, system};
 use crate::{
     Button, Error, Key, Point, Result,
     geometry::absolute,
-    key::{key_code, scan_code, track},
+    holding::{Holding, System},
+    key::{key_code, scan_code},
 };
-use std::{
-    sync::{Mutex, MutexGuard, PoisonError},
-    time::Duration,
-};
+use std::time::Duration;
 use windows::Win32::UI::{
     Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT,
@@ -38,71 +36,33 @@ const LEFT: u32 = 1;
 const RIGHT: u32 = 2;
 const MIDDLE: u32 = 3;
 
-pub struct Input {
-    pub lock: Lock,
-    held: Mutex<Held>,
-}
+pub struct Input;
 
-#[derive(Default)]
-struct Held {
-    /// Codes from [`key_code`] in the order they were pressed.
-    keys: Vec<u32>,
-    /// Physical buttons.
-    buttons: Vec<u32>,
-    /// The screen was locked while something was held. Windows may ignore a
-    /// release then, so everything is released again after the unlock.
-    interrupted: bool,
-}
-
-impl Held {
-    fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.buttons.is_empty()
+impl System for Input {
+    fn locked(&self) -> Result<bool> {
+        is_locked()
     }
 
-    /// Forgets only what was released while the screen was not locked.
-    fn release(&mut self, locked: bool) -> Result<()> {
-        self.interrupted |= locked && !self.is_empty();
-        let mut result = Ok(());
-        for (codes, press) in [
-            (&mut self.keys, press_key as fn(u32, bool) -> Result<()>),
-            (&mut self.buttons, press_button),
-        ] {
-            for code in codes.clone().into_iter().rev() {
-                let released = press(code, false);
-                if released.is_ok() && !locked {
-                    track(codes, code, false);
-                }
-                result = result.and(released);
-            }
-        }
-        self.interrupted &= !self.is_empty();
-        result
+    fn press_key(&self, code: u32, pressed: bool, _: &[u32]) -> Result<()> {
+        let (scan, extended) = scan_code(code).ok_or(Error::Missing("that key"))?;
+        send(&[scan_event(scan, extended, pressed)])
+    }
+
+    /// `code` is a physical button.
+    fn press_button(&self, code: u32, pressed: bool, _: &[u32]) -> Result<()> {
+        let kind = match (code, pressed) {
+            (LEFT, true) => MOUSEEVENTF_LEFTDOWN,
+            (LEFT, false) => MOUSEEVENTF_LEFTUP,
+            (RIGHT, true) => MOUSEEVENTF_RIGHTDOWN,
+            (RIGHT, false) => MOUSEEVENTF_RIGHTUP,
+            (_, true) => MOUSEEVENTF_MIDDLEDOWN,
+            (_, false) => MOUSEEVENTF_MIDDLEUP,
+        };
+        send(&[mouse(kind, 0, 0, 0)])
     }
 }
 
-impl Input {
-    pub fn new() -> Self {
-        Self {
-            lock: Lock::new(),
-            held: Mutex::default(),
-        }
-    }
-
-    fn held(&self) -> MutexGuard<'_, Held> {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// The held keys, for sending input while the screen is not locked.
-    fn unlocked(&self) -> Result<MutexGuard<'_, Held>> {
-        let mut held = self.held();
-        self.lock.check()?;
-        // First, so that this cannot release a key that is pressed next.
-        if held.interrupted {
-            held.release(false)?;
-        }
-        Ok(held)
-    }
-
+impl Holding<Input> {
     /// `to` must be on a screen.
     pub fn move_pointer(&self, to: Point) -> Result<()> {
         let _held = self.unlocked()?;
@@ -122,7 +82,7 @@ impl Input {
         )])
     }
 
-    pub fn button(&self, button: Button, pressed: bool) -> Result<()> {
+    pub fn press(&self, button: Button, pressed: bool) -> Result<()> {
         // SAFETY: only reads a number.
         let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
         // Input is physical. For left-handed users the right button clicks.
@@ -133,8 +93,7 @@ impl Input {
             Button::Right => RIGHT,
             Button::Middle => MIDDLE,
         };
-        let mut held = self.unlocked()?;
-        change(&mut held.buttons, code, pressed, press_button)
+        self.button(code, pressed)
     }
 
     pub fn scroll(&self, right: i32, down: i32) -> Result<()> {
@@ -155,12 +114,6 @@ impl Input {
         Ok(())
     }
 
-    pub fn key(&self, key: Key, pressed: bool) -> Result<()> {
-        let code = key_code(key).ok_or(Error::UnknownKey(key))?;
-        let mut held = self.unlocked()?;
-        change(&mut held.keys, code, pressed, press_key)
-    }
-
     pub fn type_text(&self, text: &str) -> Result<()> {
         let text: Vec<char> = text.chars().collect();
         for (index, piece) in text.chunks(TEXT_PIECE).enumerate() {
@@ -174,64 +127,12 @@ impl Input {
         Ok(())
     }
 
-    /// Keeps what could not be released, so that a later call tries again.
-    pub fn release_all(&self) -> Result<()> {
-        let mut held = self.held();
-        let locked = self.lock.check().is_err();
-        held.release(locked)
-    }
-
-    /// Releases everything when the screen is locked, and again after the
-    /// unlock. Called repeatedly, so this goes on until it succeeds.
-    pub fn release_if_locked(&self) {
-        let mut held = self.held();
-        if !held.is_empty() {
-            let locked = self.lock.check().is_err();
-            if locked || held.interrupted {
-                let _ = held.release(locked);
-            }
-        }
-    }
-
     /// Windows lets a program change the active window only after it had input,
     /// and an empty mouse event counts.
     pub fn allow_focus(&self) -> Result<()> {
         let _held = self.unlocked()?;
         send(&[mouse(MOUSE_EVENT_FLAGS(0), 0, 0, 0)])
     }
-}
-
-/// Records a press before it is sent and a release after it was sent, so
-/// nothing that may be down is forgotten.
-fn change(
-    held: &mut Vec<u32>,
-    code: u32,
-    pressed: bool,
-    press: fn(u32, bool) -> Result<()>,
-) -> Result<()> {
-    if pressed {
-        track(held, code, true);
-    }
-    press(code, pressed)?;
-    track(held, code, pressed);
-    Ok(())
-}
-
-fn press_key(code: u32, pressed: bool) -> Result<()> {
-    let (scan, extended) = scan_code(code).ok_or(Error::Missing("that key"))?;
-    send(&[scan_event(scan, extended, pressed)])
-}
-
-fn press_button(code: u32, pressed: bool) -> Result<()> {
-    let kind = match (code, pressed) {
-        (LEFT, true) => MOUSEEVENTF_LEFTDOWN,
-        (LEFT, false) => MOUSEEVENTF_LEFTUP,
-        (RIGHT, true) => MOUSEEVENTF_RIGHTDOWN,
-        (RIGHT, false) => MOUSEEVENTF_RIGHTUP,
-        (_, true) => MOUSEEVENTF_MIDDLEDOWN,
-        (_, false) => MOUSEEVENTF_MIDDLEUP,
-    };
-    send(&[mouse(kind, 0, 0, 0)])
 }
 
 fn scan_event(scan: u16, extended: bool, pressed: bool) -> INPUT {

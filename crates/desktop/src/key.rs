@@ -27,7 +27,6 @@ pub enum Key {
     Character(char),
 }
 
-#[cfg(any(target_os = "linux", windows, test))]
 pub fn track(held: &mut Vec<u32>, code: u32, pressed: bool) {
     held.retain(|other| *other != code);
     if pressed {
@@ -36,7 +35,6 @@ pub fn track(held: &mut Vec<u32>, code: u32, pressed: bool) {
 }
 
 /// Key codes from the kernel's `input-event-codes.h`.
-#[cfg(any(target_os = "linux", windows, test))]
 pub fn key_code(key: Key) -> Option<u32> {
     /// Finds `c` in a keyboard row whose codes run upwards from `first`.
     fn row(c: char, keys: &str, first: u32) -> Option<u32> {
@@ -99,6 +97,33 @@ pub fn scan_code(code: u32) -> Option<(u16, bool)> {
     Some((extended, true))
 }
 
+/// macOS key code for a code from [`key_code`]. macOS numbers keys in its own
+/// order. Insert is where Apple keyboards have Help.
+#[cfg(any(target_os = "macos", test))]
+pub fn mac_code(code: u32) -> Option<u16> {
+    const MAIN: [u16; 58] = [
+        // Escape, digits, Backspace.
+        53, 18, 19, 20, 21, 23, 22, 26, 28, 25, 29, 27, 24, 51, //
+        // Tab, QWERTY row, Enter, Ctrl.
+        48, 12, 13, 14, 15, 17, 16, 32, 34, 31, 35, 33, 30, 36, 59, //
+        // ASDF row, Shift.
+        0, 1, 2, 3, 5, 4, 38, 40, 37, 41, 39, 50, 56, //
+        // Backslash, ZXCV row, right Shift, keypad star, Alt, Space, Caps Lock.
+        42, 6, 7, 8, 9, 11, 45, 46, 43, 47, 44, 60, 67, 58, 49, 57,
+    ];
+    const FUNCTION: [u16; 10] = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109];
+    const NAVIGATION: [u16; 10] = [115, 126, 116, 123, 124, 119, 125, 121, 114, 117];
+    let find = |keys: &[u16], first| keys.get(code.checked_sub(first)? as usize).copied();
+    match code {
+        87 => Some(103),
+        88 => Some(111),
+        125 => Some(55),
+        1..=58 => find(&MAIN, 1),
+        59..=68 => find(&FUNCTION, 59),
+        _ => find(&NAVIGATION, 102),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -146,5 +171,37 @@ mod tests {
             assert_eq!(key_code(key).and_then(scan_code), Some(scan), "{key:?}");
         }
         assert_eq!(scan_code(99), None);
+    }
+
+    #[test]
+    fn mac_codes_match_an_apple_keyboard() {
+        for (key, mac) in [
+            (Key::Escape, 53),
+            (Key::Character('1'), 18),
+            (Key::Character('0'), 29),
+            (Key::Backspace, 51),
+            (Key::Tab, 48),
+            (Key::Character('q'), 12),
+            (Key::Enter, 36),
+            (Key::Ctrl, 59),
+            (Key::Character('a'), 0),
+            (Key::Character('`'), 50),
+            (Key::Shift, 56),
+            (Key::Character('z'), 6),
+            (Key::Character('/'), 44),
+            (Key::Alt, 58),
+            (Key::Space, 49),
+            (Key::Function(1), 122),
+            (Key::Function(10), 109),
+            (Key::Function(12), 111),
+            (Key::Home, 115),
+            (Key::Down, 125),
+            (Key::Delete, 117),
+            (Key::Meta, 55),
+        ] {
+            assert_eq!(key_code(key).and_then(mac_code), Some(mac), "{key:?}");
+        }
+        assert_eq!(mac_code(0), None);
+        assert_eq!(mac_code(112), None);
     }
 }

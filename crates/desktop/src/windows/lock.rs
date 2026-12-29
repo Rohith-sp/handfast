@@ -10,38 +10,7 @@ use windows::{
     core::PWSTR,
 };
 
-pub struct Lock {
-    /// Whether Windows told the lock state when the session opened.
-    known: bool,
-}
-
-impl Lock {
-    pub fn new() -> Self {
-        Self {
-            known: query().is_ok(),
-        }
-    }
-
-    pub fn reported(&self) -> Result<bool> {
-        if self.known {
-            query()
-        } else {
-            Err(Error::Missing("the state of the lock screen"))
-        }
-    }
-
-    /// Fails while the screen is locked. If Windows stops telling, this assumes
-    /// the worst.
-    pub fn check(&self) -> Result<()> {
-        if self.known && query().unwrap_or(true) {
-            Err(Error::Locked)
-        } else {
-            Ok(())
-        }
-    }
-}
-
-fn query() -> Result<bool> {
+pub fn is_locked() -> Result<bool> {
     let mut buffer = PWSTR::null();
     let mut length = 0;
     // SAFETY: both pointers are to local variables that outlive the call.

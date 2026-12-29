@@ -9,45 +9,27 @@ mod window;
 
 use crate::{
     Button, Controls, Desktop, Error, Frame, Key, Point, Result, Screen, Window, WindowAction,
+    holding::{Holding, Watcher},
+    key::key_code,
+    polling::Frames,
 };
 use accessibility::Accessibility;
 use input::Input;
-use std::{
-    sync::{Arc, Mutex, PoisonError, mpsc},
-    thread::JoinHandle,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Duration};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
 };
 
-/// How often to look for a change while waiting for a new image.
-const FRAME_INTERVAL: Duration = Duration::from_millis(30);
-/// How often to check for a lock while keys are held.
-const LOCK_INTERVAL: Duration = Duration::from_millis(50);
-
 pub fn open() -> Result<Arc<dyn Desktop>> {
     let _pixels = Pixels::real()?;
     let screens = capture::screens()?;
-    let input = Arc::new(Input::new());
-    let accessibility = Accessibility::start()?;
-    let (stop, stopped) = mpsc::channel();
-    let watched = input.clone();
-    let watcher = std::thread::Builder::new()
-        .name("handfast-lock".into())
-        .spawn(move || {
-            while let Err(mpsc::RecvTimeoutError::Timeout) = stopped.recv_timeout(LOCK_INTERVAL) {
-                watched.release_if_locked();
-            }
-        })
-        .map_err(|error| system("could not start the session thread", error))?;
+    let input = Arc::new(Holding::new(Input));
     Ok(Arc::new(Windows {
-        frames: screens.iter().map(|_| Mutex::default()).collect(),
+        frames: Frames::new(screens.len()),
         screens,
+        accessibility: Accessibility::start()?,
+        _watcher: Watcher::start(input.clone())?,
         input,
-        accessibility,
-        stop: Some(stop),
-        watcher: Some(watcher),
     }))
 }
 
@@ -84,22 +66,10 @@ impl Drop for Pixels {
 
 struct Windows {
     screens: Vec<Screen>,
-    /// The newest image of each screen.
-    frames: Vec<Mutex<Option<Frame>>>,
-    input: Arc<Input>,
+    frames: Frames,
+    input: Arc<Holding<Input>>,
     accessibility: Accessibility,
-    stop: Option<mpsc::Sender<()>>,
-    watcher: Option<JoinHandle<()>>,
-}
-
-impl Drop for Windows {
-    fn drop(&mut self) {
-        drop(self.stop.take());
-        if let Some(watcher) = self.watcher.take() {
-            let _ = watcher.join();
-        }
-        let _ = self.input.release_all();
-    }
+    _watcher: Watcher<Input>,
 }
 
 impl Desktop for Windows {
@@ -107,42 +77,21 @@ impl Desktop for Windows {
         &self.screens
     }
     fn locked(&self) -> Result<bool> {
-        self.input.lock.reported()
+        self.input.locked()
     }
 
     fn frame(&self, screen: usize, after: Option<u64>, timeout: Duration) -> Result<Frame> {
         let _pixels = Pixels::real()?;
-        let deadline = Instant::now() + timeout;
-        let missing = || Error::OffScreen(format!("screen {screen}"));
-        let area = self.screens.get(screen).ok_or_else(missing)?.area;
-        let newest = self.frames.get(screen).ok_or_else(missing)?;
-        loop {
-            {
-                let mut newest = newest.lock().unwrap_or_else(PoisonError::into_inner);
-                let rgba = capture::capture(area);
-                // A failure is often caused by the lock, so report that first.
-                self.input.lock.check()?;
-                let rgba = rgba?;
-                let sequence = match &*newest {
-                    Some(last) if last.rgba == rgba => last.sequence,
-                    Some(last) => last.sequence + 1,
-                    None => 1,
-                };
-                let frame = Frame {
-                    size: area.size,
-                    rgba,
-                    sequence,
-                };
-                *newest = Some(frame.clone());
-                if after.is_none_or(|after| sequence > after) {
-                    return Ok(frame);
-                }
-            }
-            if Instant::now() + FRAME_INTERVAL > deadline {
-                return Err(Error::NoFrame);
-            }
-            std::thread::sleep(FRAME_INTERVAL);
-        }
+        let shared = self.screens.get(screen);
+        let area = shared
+            .ok_or_else(|| Error::OffScreen(format!("screen {screen}")))?
+            .area;
+        self.frames.next(screen, after, timeout, || {
+            let rgba = capture::capture(area);
+            // A failure is often caused by the lock, so report that first.
+            self.input.check()?;
+            Ok((area.size, rgba?))
+        })
     }
 
     fn move_pointer(&self, to: Point) -> Result<()> {
@@ -153,13 +102,14 @@ impl Desktop for Windows {
         self.input.move_pointer(to)
     }
     fn button(&self, button: Button, pressed: bool) -> Result<()> {
-        self.input.button(button, pressed)
+        self.input.press(button, pressed)
     }
     fn scroll(&self, right: i32, down: i32) -> Result<()> {
         self.input.scroll(right, down)
     }
     fn key(&self, key: Key, pressed: bool) -> Result<()> {
-        self.input.key(key, pressed)
+        let code = key_code(key).ok_or(Error::UnknownKey(key))?;
+        self.input.key(code, pressed)
     }
     fn type_text(&self, text: &str) -> Result<()> {
         self.input.type_text(text)
@@ -170,13 +120,13 @@ impl Desktop for Windows {
 
     fn windows(&self) -> Result<Vec<Window>> {
         let _pixels = Pixels::real()?;
-        self.input.lock.check()?;
+        self.input.check()?;
         window::windows()
     }
 
     fn control_window(&self, id: &str, action: WindowAction) -> Result<()> {
         let _pixels = Pixels::real()?;
-        self.input.lock.check()?;
+        self.input.check()?;
         let window = window::find(id)?;
         if action == WindowAction::Focus {
             self.input.allow_focus()?;
@@ -185,14 +135,14 @@ impl Desktop for Windows {
     }
 
     fn controls(&self, window: &str) -> Result<Controls> {
-        self.input.lock.check()?;
+        self.input.check()?;
         let controls = self.accessibility.controls(window::find(window)?)?;
         // Reading takes a while, so the screen may have been locked meanwhile.
-        self.input.lock.check()?;
+        self.input.check()?;
         Ok(controls)
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
-        self.input.lock.check()?;
+        self.input.check()?;
         self.accessibility.invoke(control, action)
     }
 }

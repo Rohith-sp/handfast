@@ -9,12 +9,13 @@ use crate::{
     Button, Controls, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window,
     WindowAction,
     key::{key_code, track},
+    polling::Frames,
 };
 use std::{
     collections::{BTreeMap, HashMap},
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     thread::JoinHandle,
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::sync::oneshot;
 use x11rb::{
@@ -35,8 +36,6 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
-/// How often to look for a change while waiting for a new image.
-const FRAME_INTERVAL: Duration = Duration::from_millis(30);
 /// Apps look up what a key means only when they handle its press, so a key gets
 /// a new meaning only after they had time to catch up.
 const REMAP_DELAY: Duration = Duration::from_millis(100);
@@ -77,8 +76,7 @@ fn failed(error: impl Into<ReplyError>) -> Error {
 
 pub struct X11 {
     screens: Vec<Screen>,
-    /// The newest image of each screen.
-    frames: Vec<Mutex<Option<Frame>>>,
+    frames: Frames,
     server: Arc<Server>,
     accessibility: Accessibility,
     stop: Option<oneshot::Sender<()>>,
@@ -191,7 +189,7 @@ impl X11 {
             .map_err(|error| system("could not start the session thread", error))?;
         let (server, accessibility) = result.recv().map_err(|_| Error::SessionClosed)??;
         Ok(Self {
-            frames: screens.iter().map(|_| Mutex::default()).collect(),
+            frames: Frames::new(screens.len()),
             screens,
             server,
             accessibility,
@@ -295,34 +293,13 @@ impl Desktop for X11 {
     }
 
     fn frame(&self, screen: usize, after: Option<u64>, timeout: Duration) -> Result<Frame> {
-        let deadline = Instant::now() + timeout;
-        let missing = || Error::OffScreen(format!("screen {screen}"));
-        let area = self.screens.get(screen).ok_or_else(missing)?.area;
-        let newest = self.frames.get(screen).ok_or_else(missing)?;
-        loop {
-            {
-                let mut newest = newest.lock().unwrap_or_else(PoisonError::into_inner);
-                let rgba = self.capture(area)?;
-                let sequence = match &*newest {
-                    Some(last) if last.rgba == rgba => last.sequence,
-                    Some(last) => last.sequence + 1,
-                    None => 1,
-                };
-                let frame = Frame {
-                    size: area.size,
-                    rgba,
-                    sequence,
-                };
-                *newest = Some(frame.clone());
-                if after.is_none_or(|after| sequence > after) {
-                    return Ok(frame);
-                }
-            }
-            if Instant::now() + FRAME_INTERVAL > deadline {
-                return Err(Error::NoFrame);
-            }
-            std::thread::sleep(FRAME_INTERVAL);
-        }
+        let shared = self.screens.get(screen);
+        let area = shared
+            .ok_or_else(|| Error::OffScreen(format!("screen {screen}")))?
+            .area;
+        self.frames.next(screen, after, timeout, || {
+            Ok((area.size, self.capture(area)?))
+        })
     }
 
     fn move_pointer(&self, to: Point) -> Result<()> {

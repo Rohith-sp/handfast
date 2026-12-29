@@ -2,8 +2,9 @@
 //! `cargo test -p handfast-desktop --test live -- --ignored --nocapture`
 //!
 //! It needs Python with PySide6 for the test window. On Wayland the first run
-//! shows a permission dialog.
-#![cfg(any(target_os = "linux", windows))]
+//! shows a permission dialog. macOS needs permission for screen recording and
+//! accessibility.
+#![cfg(any(target_os = "linux", windows, target_os = "macos"))]
 #![allow(clippy::unwrap_used)]
 
 #[cfg(target_os = "linux")]
@@ -22,6 +23,14 @@ use std::{
 };
 
 const CORNERS: [[u8; 3]; 4] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+const SELECT_ALL: [Key; 2] = [
+    if cfg!(target_os = "macos") {
+        Key::Meta
+    } else {
+        Key::Ctrl
+    },
+    Key::Character('a'),
+];
 const TEXT_BOX: [u8; 3] = [255, 0, 255];
 
 struct Window {
@@ -197,7 +206,7 @@ fn clicks_corners_and_types() {
     desktop.type_text(text).unwrap();
     window.expect(&format!("text {text}"));
 
-    desktop.shortcut(&[Key::Ctrl, Key::Character('a')]).unwrap();
+    desktop.shortcut(&SELECT_ALL).unwrap();
     desktop.type_text("replaced").unwrap();
     window.expect("text replaced");
 
@@ -237,7 +246,7 @@ fn types_many_different_characters() {
     desktop.type_text(&text).unwrap();
     window.expect(&format!("text {text}"));
 
-    desktop.shortcut(&[Key::Ctrl, Key::Character('a')]).unwrap();
+    desktop.shortcut(&SELECT_ALL).unwrap();
     desktop.type_text("Mixed Case").unwrap();
     window.expect("text Mixed Case");
 }
@@ -301,8 +310,8 @@ fn controls_windows() {
     drop(first);
 }
 
-/// Windows has no such setting.
-#[cfg(windows)]
+/// Only Linux has such a setting.
+#[cfg(not(target_os = "linux"))]
 fn accessibility_on() -> bool {
     true
 }
@@ -373,7 +382,7 @@ fn reads_and_invokes_controls() {
     while !get("Name").focused {
         assert!(Instant::now() < deadline, "the text box has no focus");
     }
-    desktop.shortcut(&[Key::Ctrl, Key::Character('a')]).unwrap();
+    desktop.shortcut(&SELECT_ALL).unwrap();
     desktop.type_text("typed").unwrap();
     window.expect("name typed");
     assert_eq!(get("Name").value.as_deref(), Some("typed"));

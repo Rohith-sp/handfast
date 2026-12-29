@@ -2,10 +2,12 @@
 //! Windows accessibility interface.
 
 use super::system;
-use crate::{Control, Controls, Error, Result};
+use crate::{
+    Control, Controls, Error, Result,
+    worker::{Worker, shorten},
+};
 use std::{
     collections::HashMap,
-    sync::mpsc,
     time::{Duration, Instant},
 };
 use windows::{
@@ -47,7 +49,6 @@ use windows::{
 /// For one call to one app, in milliseconds.
 const CALL_TIMEOUT: u32 = 1000;
 const READ_TIMEOUT: Duration = Duration::from_secs(5);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_CONTROLS: usize = 2000;
 const MAX_TEXT: usize = 2000;
 
@@ -58,80 +59,37 @@ const COLLAPSE: &str = "Collapse";
 const SELECT: &str = "Select";
 const SET_FOCUS: &str = "SetFocus";
 
-type Work = Box<dyn FnOnce(&mut Automation) + Send>;
+pub struct Accessibility(Worker<State>);
 
-/// Hands requests to a thread of its own, because UI Automation can block for
-/// as long as an app does not answer.
-pub struct Accessibility {
-    work: mpsc::Sender<Work>,
+struct State {
+    // Dropped in this order, as its objects need COM.
+    automation: Automation,
+    _com: Com,
 }
 
 impl Accessibility {
-    /// The thread ends by itself after this is dropped.
     pub fn start() -> Result<Self> {
-        let (work, requests) = mpsc::channel::<Work>();
-        let (opened, result) = mpsc::channel();
-        std::thread::Builder::new()
-            .name("handfast-controls".into())
-            .spawn(move || {
-                let _com = match Com::start() {
-                    Ok(com) => com,
-                    Err(error) => {
-                        let _ = opened.send(Err(error));
-                        return;
-                    }
-                };
-                // Dropped before `_com`, as its objects need COM.
-                let mut automation = match Automation::new() {
-                    Ok(automation) => automation,
-                    Err(error) => {
-                        let _ = opened.send(Err(error));
-                        return;
-                    }
-                };
-                let _ = opened.send(Ok(()));
-                for work in requests {
-                    work(&mut automation);
-                }
+        let worker = Worker::start(|| {
+            let failed = |error| system("could not reach the accessibility service", error);
+            let com = Com::start().map_err(failed)?;
+            Ok(State {
+                automation: Automation::new().map_err(failed)?,
+                _com: com,
             })
-            .map_err(|error| system("could not start the accessibility thread", error))?;
-        result
-            .recv()
-            .map_err(|_| Error::SessionClosed)?
-            .map_err(|error| system("could not reach the accessibility service", error))?;
-        Ok(Self { work })
+        })?;
+        Ok(Self(worker))
     }
 
     pub fn controls(&self, window: HWND) -> Result<Controls> {
         // Window handles are numbers that any thread may use.
         let window = window.0 as isize;
-        self.run(move |automation| automation.controls(window))
+        self.0.run(move |state| state.automation.controls(window))
     }
 
     pub fn invoke(&self, control: &str, action: &str) -> Result<()> {
         let (control, action) = (control.to_owned(), action.to_owned());
-        self.run(move |automation| automation.invoke(&control, &action))
-    }
-
-    fn run<T: Send + 'static>(
-        &self,
-        work: impl FnOnce(&mut Automation) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let deadline = Instant::now() + REQUEST_TIMEOUT;
-        let (done, result) = mpsc::channel();
-        let work: Work = Box::new(move |automation| {
-            // An action must not happen long after its caller gave up.
-            if Instant::now() < deadline {
-                let _ = done.send(work(automation));
-            }
-        });
-        self.work.send(work).map_err(|_| Error::SessionClosed)?;
-        result.recv_timeout(REQUEST_TIMEOUT).map_err(|_| {
-            system(
-                "the accessibility service did not answer in time",
-                "an action may or may not have happened",
-            )
-        })?
+        self.0
+            .run(move |state| state.automation.invoke(&control, &action))
     }
 }
 
@@ -434,7 +392,7 @@ fn value(
                 .DocumentRange()
                 .and_then(|range| range.GetText(MAX_TEXT as i32 + 1));
             if let Ok(text) = text {
-                let (text, whole) = shorten(&text);
+                let (text, whole) = shorten(&text, MAX_TEXT);
                 return (Some(text), whole);
             }
         }
@@ -448,7 +406,7 @@ fn value(
         match element.GetCachedPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
             Ok(value) => match value.CurrentValue() {
                 Ok(text) => {
-                    let (text, whole) = shorten(&text);
+                    let (text, whole) = shorten(&text, MAX_TEXT);
                     (Some(text), whole)
                 }
                 Err(_) => (None, false),
@@ -456,16 +414,6 @@ fn value(
             Err(_) => (None, !element.GetCachedPattern(UIA_TextPatternId).is_ok()),
         }
     }
-}
-
-/// Up to `MAX_TEXT` UTF-16 units, and whether that is all of them.
-fn shorten(text: &[u16]) -> (String, bool) {
-    let mut end = text.len().min(MAX_TEXT);
-    // Do not cut a character in half.
-    if end < text.len() && (0xdc00..0xe000).contains(&text[end]) {
-        end -= 1;
-    }
-    (String::from_utf16_lossy(&text[..end]), end == text.len())
 }
 
 /// Windows gives every control a list of numbers that no other open control has.
@@ -493,18 +441,5 @@ fn runtime_id(element: &IUIAutomationElement) -> windows::core::Result<String> {
             return Err(windows::core::Error::empty());
         }
         Ok(parts.join("."))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn long_text_is_cut_between_characters() {
-        let utf16 = |text: &str| text.encode_utf16().collect::<Vec<_>>();
-        assert_eq!(shorten(&utf16("a🙂")), ("a🙂".into(), true));
-        let long = "a".repeat(MAX_TEXT - 1) + "🙂";
-        assert_eq!(shorten(&utf16(&long)), ("a".repeat(MAX_TEXT - 1), false));
     }
 }
