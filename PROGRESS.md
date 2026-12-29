@@ -21,7 +21,7 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Window control on KDE passes its live test: list, focus, move, resize, maximize, restore, minimize, close. Listing takes about 10 ms.
 - Accessibility passes its live test with a Qt window: reading controls, pressing a button, checking a box, focusing a text box and typing into it. Passwords, hidden and disabled controls are handled. The accessibility setting is off again afterwards. Reading KCalc and KWrite also worked, in 80 to 150 ms.
 - Text typed right after a shortcut in a newly focused window could arrive first. Fixed by a longer wait, see decision 8.
-- Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. Not tested yet: a real lock and unlock, including whether the portal session survives it.
+- Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. A real lock and unlock on KDE also worked on 2026-12-29: handfast saw both within about 20 ms of KDE reporting them, refused to list windows while locked, images showed the lock screen and not the desktop, and the same session went on afterwards. Not tested: sending input after a real unlock, GNOME.
 - The X11 backend passes all five live tests in a virtual X server with Openbox. Untested: a real X11 desktop, several monitors, other window managers, a second keyboard layout.
 - Wayland dropped text longer than 254 bytes. Fixed, and all five live tests passed on Wayland on 2026-12-29 after the fix.
 - `stops_at_the_lock_screen` failed twice in the last Wayland runs: once before the test waited for its window to be drawn, and once when the owner was typing. It passed the three runs after that.
@@ -35,4 +35,4 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 
 Later phases: the owner wants the whole system to work by voice, see decision 16.
 
-Next step: with the owner's go-ahead, test a real lock and unlock, and test permission after a reboot, which the Phase 1 exit test needs. Then the Windows and macOS backends.
+Next step: after the owner reboots, check that opening a session needs no permission dialog. That completes the Phase 1 exit test. Run one live test for it, with the owner's go-ahead. Then the Windows and macOS backends.
