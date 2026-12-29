@@ -1,6 +1,7 @@
 //! The tools that the model can call.
 
 use crate::{
+    browser::{Browse, Browser},
     desktop::{Area, Do, MouseButton, Output, Session, WindowChange},
     files, shell,
 };
@@ -101,6 +102,44 @@ pub enum Call {
         change: WindowChange,
         area: Option<Area>,
     },
+    OpenPage {
+        address: String,
+        #[serde(default)]
+        new_tab: bool,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    ReadPage {
+        tab: Option<u32>,
+        from_line: Option<usize>,
+        #[serde(default)]
+        scroll_to_end: bool,
+    },
+    GoBack {
+        tab: Option<u32>,
+    },
+    ClickInPage {
+        element: u32,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    TypeInPage {
+        element: u32,
+        text: String,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    ChooseInPage {
+        element: u32,
+        option: String,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    PressEnterInPage {
+        element: u32,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
     GiveUp {
         reason: String,
     },
@@ -133,6 +172,8 @@ pub fn describe(images: bool) -> Vec<Tool> {
         })
     };
     let window = || number("The window's number from `list_windows`.");
+    let tab = || number("The tab's number. The current one if left out.");
+    let element = || number("The number in the last text of the page.");
     let shell = if cfg!(windows) { "PowerShell" } else { "sh" };
     let apps = if cfg!(target_os = "linux") {
         "Nothing keeps running after it ends, except an app started with `setsid -f`."
@@ -201,6 +242,66 @@ pub fn describe(images: bool) -> Vec<Tool> {
             "Ends the task because it cannot be done.",
             json!({ "reason": text("Why, and what the user could do instead.") }),
             &["reason"],
+        ),
+        tool(
+            "open_page",
+            "Opens a web page in handfast's own browser and returns its text, with a number for \
+             each link, button and field. It is not the user's own browser, and has \
+             its own logins.",
+            json!({
+                "address": text("Starts with https:// or http://."),
+                "new_tab": { "type": "boolean" },
+                "risks": risks(),
+            }),
+            &["address"],
+        ),
+        tool(
+            "read_page",
+            "Reads the page again. The other page tools return it as well.",
+            json!({
+                "tab": tab(),
+                "from_line": number("First line to read, from 1."),
+                "scroll_to_end": {
+                    "type": "boolean",
+                    "description": "Scrolls down first, for pages that then load more.",
+                },
+            }),
+            &[],
+        ),
+        tool(
+            "go_back",
+            "Goes back to the page before.",
+            json!({ "tab": tab() }),
+            &[],
+        ),
+        tool(
+            "click_in_page",
+            "Clicks a link, button or box in a page.",
+            json!({ "element": element(), "risks": risks() }),
+            &["element"],
+        ),
+        tool(
+            "type_in_page",
+            "Replaces the text in a field of a page. It does not work for passwords. Dates are \
+             written like 2026-01-31.",
+            json!({ "element": element(), "text": { "type": "string" }, "risks": risks() }),
+            &["element", "text"],
+        ),
+        tool(
+            "choose_in_page",
+            "Chooses an option in a list of a page.",
+            json!({
+                "element": element(),
+                "option": text("Exactly as the page shows it."),
+                "risks": risks(),
+            }),
+            &["element", "option"],
+        ),
+        tool(
+            "press_enter_in_page",
+            "Presses Enter in a field of a page, which mostly sends the form.",
+            json!({ "element": element(), "risks": risks() }),
+            &["element"],
         ),
         tool(
             "list_windows",
@@ -363,7 +464,33 @@ impl Call {
         })
     }
 
-    /// Whether this sends something to a window.
+    /// The part for the browser, if it is a call for that.
+    fn browse(&self) -> Option<Browse> {
+        Some(match self.clone() {
+            Self::OpenPage {
+                address, new_tab, ..
+            } => Browse::Open { address, new_tab },
+            Self::ReadPage {
+                tab,
+                from_line,
+                scroll_to_end,
+            } => Browse::Read {
+                tab,
+                from_line: from_line.unwrap_or(1),
+                scroll: scroll_to_end,
+            },
+            Self::GoBack { tab } => Browse::Back { tab },
+            Self::ClickInPage { element, .. } => Browse::Click { element },
+            Self::TypeInPage { element, text, .. } => Browse::Type { element, text },
+            Self::ChooseInPage {
+                element, option, ..
+            } => Browse::Choose { element, option },
+            Self::PressEnterInPage { element, .. } => Browse::Enter { element },
+            _ => return None,
+        })
+    }
+
+    /// Whether this sends something to a window or a page.
     pub fn is_input(&self) -> bool {
         matches!(
             self,
@@ -373,6 +500,12 @@ impl Call {
                 | Self::TypeText { .. }
                 | Self::PressKeys { .. }
                 | Self::ChangeWindow { .. }
+                | Self::OpenPage { .. }
+                | Self::GoBack { .. }
+                | Self::ClickInPage { .. }
+                | Self::TypeInPage { .. }
+                | Self::ChooseInPage { .. }
+                | Self::PressEnterInPage { .. }
         )
     }
 
@@ -386,7 +519,11 @@ impl Call {
         home: &Path,
         directory: &Path,
         session: &Session,
+        browser: &Browser,
     ) -> Result<Action, String> {
+        if let Some(call) = self.browse() {
+            return browser.action(&call);
+        }
         if let Some(call) = self.desktop() {
             return session.action(&call);
         }
@@ -433,7 +570,12 @@ impl Call {
             | Self::UseControl { risks, .. }
             | Self::Click { risks, .. }
             | Self::TypeText { risks, .. }
-            | Self::PressKeys { risks, .. } => risks.clone(),
+            | Self::PressKeys { risks, .. }
+            | Self::OpenPage { risks, .. }
+            | Self::ClickInPage { risks, .. }
+            | Self::TypeInPage { risks, .. }
+            | Self::ChooseInPage { risks, .. }
+            | Self::PressEnterInPage { risks, .. } => risks.clone(),
             _ => BTreeSet::new(),
         }
     }
@@ -443,7 +585,7 @@ impl Call {
         match self {
             Self::WriteFile { content, .. } => Some(content.clone()),
             Self::EditFile { old, new, .. } => Some(format!("Replace:\n{old}\nWith:\n{new}")),
-            Self::TypeText { text, .. } => Some(text.clone()),
+            Self::TypeText { text, .. } | Self::TypeInPage { text, .. } => Some(text.clone()),
             // handfast cannot check this, but a position alone says nothing.
             Self::Click { what, .. } => Some(format!("The model says this is: {what}")),
             _ => None,
@@ -458,7 +600,11 @@ pub async fn run(
     call: &Call,
     secret_variables: &[OsString],
     session: &Session,
+    browser: &Browser,
 ) -> Result<Output, String> {
+    if let Some(call) = call.browse() {
+        return browser.run(permit, &call, secret_variables).await;
+    }
     if let Some(call) = call.desktop() {
         return session.run(permit, &call).await;
     }

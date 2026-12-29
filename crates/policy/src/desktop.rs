@@ -316,27 +316,35 @@ fn input(target: &Target, found: Assessment) -> Assessment {
     found.with(risks)
 }
 
-fn control(name: &str, action: &str) -> Assessment {
+pub fn control(name: &str, action: &str) -> Assessment {
     if ["setfocus", "focus", "grab focus"].contains(&action.to_lowercase().as_str()) {
         return Assessment::new(Level::Low);
     }
-    // These mark the letter for a keyboard shortcut, as in `&Delete`.
-    let name = name
-        .replace(['&', '_'], "")
-        .replace('’', "'")
-        .to_lowercase();
-    let words: Vec<&str> = name
-        .split(|c: char| !c.is_alphanumeric() && c != '\'')
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.is_empty() {
+    if words(name).is_empty() {
         return Assessment::risk(Risk::Unclear);
     }
-    let risks = WORDS
+    Assessment::new(Level::Other).with(told_risks(name))
+}
+
+fn words(name: &str) -> Vec<String> {
+    // These mark the letter for a keyboard shortcut, as in `&Delete`.
+    name.replace(['&', '_'], "")
+        .replace('’', "'")
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric() && c != '\'')
+        .filter(|word| !word.is_empty())
+        .map(Into::into)
+        .collect()
+}
+
+/// The risks that the words on something tell about.
+pub fn told_risks(name: &str) -> Vec<Risk> {
+    let words = words(name);
+    WORDS
         .iter()
-        .filter(|(_, telling)| words.iter().any(|word| telling.contains(word)))
-        .map(|(risk, _)| *risk);
-    Assessment::new(Level::Other).with(risks)
+        .filter(|(_, telling)| words.iter().any(|word| telling.contains(&word.as_str())))
+        .map(|(risk, _)| *risk)
+        .collect()
 }
 
 /// `keys` are pressed together. `mac` is whether Command is the usual key for

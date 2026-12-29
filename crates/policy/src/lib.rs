@@ -2,11 +2,13 @@
 //! can create one, so no action gets around these rules.
 
 mod audit;
+mod browser;
 mod desktop;
 mod files;
 mod shell;
 
 pub use audit::Audit;
+pub use browser::is_local_address;
 use files::Places;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -112,6 +114,46 @@ pub enum Change {
     Close,
 }
 
+/// Something on a web page that can be used.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Element {
+    /// The address of its page.
+    pub page: String,
+    pub role: String,
+    /// What it says.
+    pub name: String,
+    /// The type of a field first, and then its other names in the page. Empty
+    /// if it is not a field.
+    pub field: String,
+    /// Where it leads, if it is a link.
+    pub link: Option<String>,
+}
+
+impl fmt::Display for Element {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "the {} {:?} on {}", self.role, self.name, self.page)?;
+        match &self.link {
+            Some(link) => write!(f, ", which leads to {link}"),
+            None => Ok(()),
+        }
+    }
+}
+
+/// What is done with an [`Element`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum Act {
+    Click,
+    /// Replaces the text in a field. The text is left out, because it could be
+    /// a secret.
+    Type {
+        characters: usize,
+    },
+    /// Chooses an option in a list.
+    Choose(String),
+    /// Presses Enter, which mostly sends the form.
+    Enter,
+}
+
 /// Something the agent wants to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Action {
@@ -174,6 +216,17 @@ pub enum Action {
     ChangeWindow {
         target: Target,
         change: Change,
+    },
+    /// Opens a web address. Whoever does it must check where it led to, see
+    /// [`is_local_address`].
+    OpenPage(String),
+    /// Reads the page with this address.
+    ReadPage(String),
+    /// Goes back from the page with this address.
+    GoBack(String),
+    UsePage {
+        element: Element,
+        act: Act,
     },
 }
 
@@ -238,6 +291,17 @@ impl fmt::Display for Action {
                 };
                 write!(f, "{change} {target}")
             }
+            Self::OpenPage(address) => write!(f, "open {address}"),
+            Self::ReadPage(address) => write!(f, "read the page {address}"),
+            Self::GoBack(address) => write!(f, "go back from {address}"),
+            Self::UsePage { element, act } => match act {
+                Act::Click => write!(f, "click {element}"),
+                Act::Type { characters } => {
+                    write!(f, "type {characters} characters into {element}")
+                }
+                Act::Choose(option) => write!(f, "choose {option:?} in {element}"),
+                Act::Enter => write!(f, "press Enter in {element}"),
+            },
         }
     }
 }

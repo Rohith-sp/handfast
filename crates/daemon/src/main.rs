@@ -4,9 +4,16 @@ mod terminal;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use etcetera::BaseStrategy;
-use handfast_agent::{Agent, Budget, Connection, Model, Outcome, Provider, Session};
+use handfast_agent::{
+    Agent, Browser, BrowserSettings, Budget, Connection, Model, Outcome, Provider, Session,
+};
 use handfast_policy::{Audit, Mode, Policy};
-use std::{error::Error, path::PathBuf, process::ExitCode, time::Duration};
+use std::{
+    error::Error,
+    path::{Path, PathBuf},
+    process::ExitCode,
+    time::Duration,
+};
 use terminal::Terminal;
 use tokio_util::sync::CancellationToken;
 
@@ -15,6 +22,8 @@ const STOP_TIME: Duration = Duration::from_secs(2);
 /// The longest wait for work on the desktop that has not ended. If the session
 /// is not closed, accessibility stays on for the whole desktop.
 const CLOSE_TIME: Duration = Duration::from_secs(6);
+/// How long the browser may take to save new logins at the end.
+const BROWSER_TIME: Duration = Duration::from_secs(3);
 
 #[derive(Parser)]
 #[command(version, about = "An open-source desktop agent")]
@@ -26,7 +35,17 @@ struct Arguments {
 #[derive(Subcommand)]
 enum Command {
     /// Does one task and asks here for approvals.
-    Run(Run),
+    Run(Box<Run>),
+    /// Opens the browser that tasks use, so that you can log in to websites.
+    Browser(BrowserChoice),
+}
+
+#[derive(clap::Args)]
+struct BrowserChoice {
+    /// The browser for web pages, if handfast does not find the right one. It
+    /// must be Chromium or made from it.
+    #[arg(long, env = "HANDFAST_BROWSER")]
+    browser: Option<PathBuf>,
 }
 
 #[derive(clap::Args)]
@@ -59,6 +78,8 @@ struct Run {
     /// The model cannot see images. It then works without the pointer.
     #[arg(long)]
     no_images: bool,
+    #[command(flatten)]
+    browser: BrowserChoice,
     /// Ask after this many answers from the model.
     #[arg(long, default_value_t = 40, value_parser = clap::value_parser!(u32).range(1..))]
     steps: u32,
@@ -97,13 +118,16 @@ impl From<ModeName> for Mode {
 }
 
 fn main() -> ExitCode {
-    let Arguments {
-        command: Command::Run(run),
-    } = Arguments::parse();
+    let command = Arguments::parse().command;
     let result = tokio::runtime::Runtime::new()
         .map_err(Into::into)
         .and_then(|runtime| {
-            let result = runtime.block_on(do_task(run));
+            let result = runtime.block_on(async {
+                match command {
+                    Command::Run(run) => do_task(*run).await,
+                    Command::Browser(choice) => open_browser(choice).await,
+                }
+            });
             // Work that hangs, for example on a slow drive, must not hold up the end.
             runtime.shutdown_background();
             result
@@ -115,6 +139,26 @@ fn main() -> ExitCode {
             ExitCode::from(1)
         }
     }
+}
+
+fn browser(choice: BrowserChoice, data: &Path) -> Browser {
+    Browser::new(BrowserSettings {
+        program: choice.browser,
+        profile: data.join("browser"),
+        ..BrowserSettings::default()
+    })
+}
+
+async fn open_browser(choice: BrowserChoice) -> Result<ExitCode, Box<dyn Error>> {
+    let folders = etcetera::base_strategy::choose_native_strategy()?;
+    let browser = browser(choice, &folders.data_dir().join("handfast"));
+    println!("Log in to the websites that handfast may use, then close the browser.");
+    let hidden = ["HANDFAST_API_KEY".into()];
+    tokio::select! {
+        result = browser.open_for_user(&hidden) => result?,
+        result = stop_signal() => result?,
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
@@ -154,6 +198,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         None => std::env::current_dir()?,
     };
 
+    let browser = browser(run.browser, &data);
     let desktop = Session::new(Box::new(move || handfast_desktop::open(&data)));
     let stop = CancellationToken::new();
     let user = Terminal::new(stop.clone());
@@ -166,6 +211,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         steps: run.steps,
         secret_variables: vec![run.key_variable.into()],
         desktop: &desktop,
+        browser: &browser,
     };
     let signals = stop.clone();
     tokio::spawn(async move {
@@ -181,6 +227,13 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         outcome = agent.run(&run.task, &stop) => outcome,
         () = late => Ok(Outcome::Stopped),
     };
+    // After a stop, pages must not go on with anything.
+    let time = if stop.is_cancelled() {
+        Duration::ZERO
+    } else {
+        BROWSER_TIME
+    };
+    browser.close(time).await;
     let code = outcome.map(|outcome| report(&outcome));
     // Also after an error, so before that is returned.
     let session = desktop.clone();

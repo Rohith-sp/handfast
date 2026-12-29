@@ -16,6 +16,7 @@ An open-source desktop agent that works with any model and can be controlled fro
 - `cargo test -p handfast-desktop --test live -- --ignored --nocapture` takes over the real screen for about 10 seconds. Ask the owner first and wait for a yes. Never repeat it in a loop.
 - To run those tests without touching the screen, use a virtual X server: start `Xvfb :97 -screen 0 1920x1080x24 -extension GLX` without `DISPLAY` in its environment, because the NVIDIA driver would connect to the server from inside and hang it. Then start `openbox` in it, set `DISPLAY=:97` and `QT_QPA_PLATFORM=xcb`, and unset `WAYLAND_DISPLAY`. Keep the normal session bus, a private one cannot start accessibility. This covers the X11 backend only. Leave out `stops_at_the_lock_screen`, which changes a flag of the real session.
 - `cargo test -p handfast-agent --test screen -- --ignored` runs the agent's desktop tools in that virtual X server. It refuses to run on displays `:0` and `:1` and on Wayland.
+- `cargo test -p handfast-agent --test browser -- --ignored` runs the browser tools in a browser without a window. With `HANDFAST_TEST_BROWSER_WINDOW=1` and `HANDFAST_TEST_BROWSER_ARGUMENTS=--ozone-platform=x11` it opens windows, so do that only in the virtual X server.
 
 ## Layout
 

@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     container: fedora:44
     steps:
-      - run: dnf install -y git gcc clang-devel pipewire-devel rustup
+      - run: dnf install -y git gcc clang-devel pipewire-devel rustup chromium
       - uses: actions/checkout@v7
       - run: |
           rustup-init -y --profile minimal --default-toolchain none
@@ -22,6 +22,11 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test -p handfast-agent --lib --locked -- --ignored
+      # The container has no user of its own, so the browser's sandbox cannot start.
+      - run: cargo test -p handfast-agent --test browser --locked -- --ignored
+        env:
+          HANDFAST_TEST_BROWSER_ARGUMENTS: --no-sandbox
+          HANDFAST_TEST_TOKEN: x
   other:
     strategy:
       fail-fast: false
@@ -33,6 +38,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test -p handfast-agent --lib --locked -- --ignored
+      - run: cargo test -p handfast-agent --test browser --locked -- --ignored
   deny:
     runs-on: ubuntu-latest
     steps:

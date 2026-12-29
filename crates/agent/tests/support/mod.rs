@@ -3,7 +3,10 @@
 
 #![allow(clippy::unwrap_used, dead_code)]
 
-use handfast_agent::{Agent, Budget, Connection, Event, Model, Outcome, Provider, Session, User};
+use handfast_agent::{
+    Agent, Browser, BrowserSettings, Budget, Connection, Event, Model, Outcome, Provider, Session,
+    User,
+};
 use handfast_policy::{Audit, Mode, Policy, Request};
 use serde_json::{Value, json};
 use std::{
@@ -31,6 +34,8 @@ pub enum Step {
 pub struct Person {
     /// `None` never answers.
     pub approves: Option<bool>,
+    /// Says no after this many answers.
+    pub patience: usize,
     /// What else happens when this person answers.
     pub answers: Option<Box<dyn Fn() + Send + Sync>>,
     pub asked: Mutex<Vec<String>>,
@@ -39,15 +44,16 @@ pub struct Person {
 
 impl User for Person {
     async fn approve(&self, request: &Request, _: Option<&str>) -> bool {
-        self.asked
-            .lock()
-            .unwrap()
-            .push(request.action().to_string());
+        let count = {
+            let mut asked = self.asked.lock().unwrap();
+            asked.push(request.action().to_string());
+            asked.len()
+        };
         if let Some(answers) = &self.answers {
             answers();
         }
         match self.approves {
-            Some(answer) => answer,
+            Some(answer) => answer && count <= self.patience,
             None => std::future::pending().await,
         }
     }
@@ -67,6 +73,7 @@ pub struct Setup {
     pub model: Model,
     pub user: Person,
     pub desktop: Session,
+    pub browser: Browser,
     pub requests: Arc<Mutex<Vec<Value>>>,
 }
 
@@ -94,16 +101,22 @@ pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Set
     Setup {
         policy: Policy::new(mode, home.clone(), vec![own], audit).unwrap(),
         _folder: folder,
-        home,
         model: model.unwrap(),
         user: Person {
             approves,
+            patience: usize::MAX,
             answers: None,
             asked: Mutex::default(),
             limits: Mutex::default(),
         },
         // Most tasks must never open it.
         desktop: Session::new(Box::new(|| panic!("the desktop was opened"))),
+        browser: Browser::new(BrowserSettings {
+            program: Some("no-browser-in-this-test".into()),
+            profile: home.join(".config/handfast/browser"),
+            ..BrowserSettings::default()
+        }),
+        home,
         requests,
     }
 }
@@ -119,6 +132,7 @@ impl Setup {
             steps: 12,
             secret_variables: Vec::new(),
             desktop: &self.desktop,
+            browser: &self.browser,
         };
         agent.run("the task", stop).await
     }

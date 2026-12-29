@@ -21,7 +21,7 @@ const SECRET_WORDS: &[&str] = &["KEY", "TOKEN", "SECRET", "PASSW", "CREDENTIAL"]
 
 /// Ends the command and everything it started when it goes out of scope, so
 /// dropping the work is enough to stop it.
-struct Group(Box<dyn ChildWrapper>);
+pub struct Group(pub Box<dyn ChildWrapper>);
 
 impl Drop for Group {
     fn drop(&mut self) {
@@ -65,6 +65,15 @@ impl Kept {
     }
 }
 
+/// Keeps keys and the variables in `hidden` from a new process.
+pub fn without_secrets(process: &mut tokio::process::Command, hidden: &[OsString]) {
+    for (name, _) in std::env::vars_os() {
+        if is_secret(&name) || hidden.contains(&name) {
+            process.env_remove(name);
+        }
+    }
+}
+
 /// The output, or the output with the reason why it failed.
 ///
 /// `hidden` names environment variables that the command must not get.
@@ -86,11 +95,7 @@ pub async fn run(
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        for (name, _) in std::env::vars_os() {
-            if is_secret(&name) || hidden.contains(&name) {
-                process.env_remove(name);
-            }
-        }
+        without_secrets(process, hidden);
     });
     // Without the terminal, a command cannot fake or answer questions there.
     #[cfg(unix)]

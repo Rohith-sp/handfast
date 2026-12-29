@@ -197,11 +197,16 @@ pub struct Output {
     pub text: String,
     /// A PNG file as Base64.
     pub image: Option<String>,
+    /// Whether an action also shows what came of it.
+    pub shows_state: bool,
 }
 
 impl From<String> for Output {
     fn from(text: String) -> Self {
-        Self { text, image: None }
+        Self {
+            text,
+            ..Self::default()
+        }
     }
 }
 
@@ -662,6 +667,7 @@ impl Work<'_> {
                 state.list()
             ),
             image: Some(image),
+            shows_state: true,
         })
     }
 

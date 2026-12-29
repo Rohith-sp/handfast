@@ -48,7 +48,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-Slices 1 to 4 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. Next is slice 5.
+All five slices are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Next is the exit test.
 
 One commit for each slice, in this order:
 

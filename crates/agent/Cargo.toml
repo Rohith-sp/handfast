@@ -11,6 +11,8 @@ workspace = true
 
 [dependencies]
 base64 = "0.23.1"
+chromiumoxide = { version = "0.9.1", default-features = false }
+futures-util = "0.3"
 genai = { version = "0.7.7", default-features = false, features = ["system-proxy"] }
 handfast-desktop = { version = "0.1.0", path = "../desktop" }
 handfast-policy = { version = "0.1.0", path = "../policy" }
@@ -22,6 +24,7 @@ thiserror = "2"
 tokio = { version = "1.55.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 trash = "5.4"
+url = "2.5"
 
 # The other systems bring their own TLS, which also needs no C compiler.
 [target.'cfg(target_os = "linux")'.dependencies]

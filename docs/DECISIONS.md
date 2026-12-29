@@ -246,3 +246,22 @@ Tested with a pretend `Desktop` and in a virtual X server, not on a real screen 
 - After an input that failed, the other inputs in the same answer are not done.
 - On Linux an app can be started with `setsid -f` in a command. It then keeps running after the command and after a stop.
 - Not built: dragging, the clipboard, and starting apps on Windows and macOS.
+
+## 24. Browser tools (2026-12-29)
+
+Tested in Chromium 159 on Fedora, without a window and with one in a virtual X server, on local pages and a few public ones. Not tested with a real model or on the real screen.
+
+- handfast starts an installed browser of the Chromium family with a profile of its own, in `browser` below its data folder. The file tools cannot reach it. `chromiumoxide` only connects: handfast starts the process itself, so that a stop ends the whole process tree and the browser gets no keys. It never downloads a browser. Firefox does not work.
+- The window is visible, so that the user can watch. Logins stay for later tasks. A task cannot wait for a login: the user runs `handfast browser` before, which opens the same profile without any control by handfast.
+- On Linux the browser would encrypt cookies with a key from the wallet, and loads no page until the wallet answers. That took 3 to 12 seconds here, or longer if it is locked. So handfast uses `--password-store=basic`. The price: whoever can read the user's files can read these logins. The folder is only open to the user.
+- The page is read by a script in an isolated world, which the page's own scripts cannot see. It gives each link, button and field a number that is never used again. Right before an input, handfast checks that the element still has the same page, name, type and target, and that nothing lies over it.
+- Every page tool returns the page as it is after the action, from near the element that was used. This counts as looking at the result only if that element is in it, or the whole page. Opening a page and going back do not count as a change, so a task that only did this ends as an answer.
+- Only `http` and `https` can be opened. Addresses on this computer and the local network ask in every mode. If a page leads there by itself, handfast leaves it and shows nothing, but the request has been made by then. A public name that points to a local address is not recognized.
+- Opening a page counts as a small change, so Auto mode does it without asking. An address can carry data out, so addresses above 300 characters ask. Shorter ones can still carry something. `curl` stays stricter, because a page tool can do the same job with fewer powers.
+- Links follow the rules for their address, and ask if their words tell of a risk. In long names only the first word counts, because most are headlines. Buttons and fields follow those for desktop controls: they ask in Auto, and in every mode if their words tell of a risk. A script on a page can make a harmless name do anything, so this is no protection from a hostile page. Enter always asks.
+- handfast does not fill in passwords and one-time codes, and does not show them to the model. Card fields count as payment.
+- Messages of a page are answered with no, except when leaving a page. Downloads are denied. Pages with bad certificates are not opened.
+- The browser is controlled through a port on this computer with a random number. Other programs of the user, and other users of the computer who find it, could connect to it while a task runs. handfast's own browser may not open it, but a command could.
+- If handfast is killed with SIGKILL, the browser stays open, and has to be closed before the next task can use it.
+- Some sites refuse automated browsers or ask for proof of being human, such as DuckDuckGo in a test. handfast does not try to get around that.
+- Not built: downloads, uploads, frames, images of a page, dragging, and keys other than Enter.
