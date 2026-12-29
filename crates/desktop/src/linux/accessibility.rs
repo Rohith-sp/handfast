@@ -64,8 +64,13 @@ impl Accessibility {
         }
     }
 
-    /// `others` are the titles of the app's other open windows.
-    pub fn controls(&self, window: Window, others: Vec<String>) -> Result<Controls> {
+    /// Reads the window with this `id` from the list of `open` windows.
+    pub fn controls(&self, mut open: Vec<Window>, id: &str) -> Result<Controls> {
+        let index = open.iter().position(|open| open.id == id);
+        let window = open.swap_remove(index.ok_or(Error::Missing("that window"))?);
+        // The titles of the app's other windows.
+        open.retain(|other| other.pid == window.pid);
+        let others: Vec<_> = open.into_iter().map(|other| other.title).collect();
         let this = self.clone();
         self.run(async move {
             let bus = this.open().await?;
@@ -83,7 +88,11 @@ impl Accessibility {
 
     /// Turns accessibility off again if handfast turned it on. Later requests
     /// fail, so none can turn it back on.
-    pub async fn close(&self) {
+    pub async fn close_in_time(&self) {
+        let _ = tokio::time::timeout(Duration::from_secs(8), self.close()).await;
+    }
+
+    async fn close(&self) {
         let access = std::mem::replace(&mut *self.access.lock().await, Access::Closed);
         if let Access::Open {
             turned_on: Some(session),

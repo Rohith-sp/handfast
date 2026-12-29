@@ -126,3 +126,17 @@ The lock state comes from `LockedHint` in systemd's login service. KDE and GNOME
 - Reading windows and controls is refused too. Otherwise someone could read what the lock screen is hiding.
 - The lock state arrives a moment after the lock itself, so input sent in that moment is not stopped.
 - On Linux systems without this service, `locked()` fails and nothing is held back.
+
+## 14. X11 backend: `x11rb`, XTEST and window manager requests (2026-12-29)
+
+It is used when `WAYLAND_DISPLAY` is not set and `DISPLAY` is. Tested only in a virtual server (Xvfb 21.1.26) with Openbox 3.6.1, at 1920x1080 on one screen.
+
+- Characters that the active layout has are typed with their own keys. Others are put on unused key codes, because X11 can only press keys. Doing this for every character lost text in a Qt window, since each change makes apps read the whole keyboard again.
+- Those key codes are made unused again when the session closes. If handfast is killed they keep their meaning until the layout is set again.
+- Openbox places a window wrongly when asked for the position of its outer corner, so the backend gives the position of the inside.
+- Changes on screen are found by comparing images every 30 ms. One frame takes about 15 ms in a release build. The DAMAGE extension would be cheaper if this turns out to matter.
+- Desktops that do not report their lock state to the login service, which may include plain window managers with their own screen lockers, are not covered by decision 13.
+
+## 15. Text on Wayland is sent in pieces of at most 254 bytes (2026-12-29)
+
+This is the input protocol's limit. A 340-byte text was dropped without an error in 4 of 4 runs.

@@ -1,6 +1,7 @@
 //! Follows whether the screen is locked. Desktops tell systemd's login service,
 //! so this does not depend on which desktop is running.
 
+use crate::{Error, Result};
 use futures_util::StreamExt;
 use std::{
     collections::HashMap,
@@ -16,6 +17,34 @@ const SERVICE: &str = "org.freedesktop.login1";
 const SESSION: &str = "org.freedesktop.login1.Session";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const HINT: &str = "LockedHint";
+
+/// Whether the screen is locked. Empty if the system does not report it.
+#[derive(Clone, Default)]
+pub struct LockState(Option<Arc<AtomicBool>>);
+
+impl LockState {
+    pub fn reported(&self) -> Result<bool> {
+        self.0
+            .as_ref()
+            .map(|locked| locked.load(Ordering::SeqCst))
+            .ok_or(Error::Missing("the state of the lock screen"))
+    }
+
+    /// Fails while the screen is locked.
+    pub fn check(&self) -> Result<()> {
+        if matches!(self.reported(), Ok(true)) {
+            Err(Error::Locked)
+        } else {
+            Ok(())
+        }
+    }
+
+    pub fn assume_locked(&self) {
+        if let Some(locked) = &self.0 {
+            locked.store(true, Ordering::SeqCst);
+        }
+    }
+}
 
 pub struct LockWatch {
     locked: Arc<AtomicBool>,
@@ -67,13 +96,21 @@ impl LockWatch {
         })
     }
 
-    pub fn state(&self) -> Arc<AtomicBool> {
-        self.locked.clone()
+    pub fn state(&self) -> LockState {
+        LockState(Some(self.locked.clone()))
+    }
+
+    /// Like [`Self::changed`], but waits forever if there is nothing to watch.
+    pub async fn next(watch: &mut Option<Self>) -> Option<bool> {
+        match watch {
+            Some(watch) => watch.changed().await,
+            None => std::future::pending().await,
+        }
     }
 
     /// Waits for the screen to be locked or unlocked and records it. `None`
     /// means the login service can no longer be followed.
-    pub async fn changed(&mut self) -> Option<bool> {
+    async fn changed(&mut self) -> Option<bool> {
         loop {
             let message = self.changes.next().await?.ok()?;
             let body = message.body();

@@ -1,16 +1,13 @@
 //! Input through the EI protocol, spoken over a connection from the portal.
 
-use super::system;
+use super::{lock::LockState, system};
 use crate::{Button, Error, Key, Point, Rect, Result, Size};
 use reis::{
     ei::{self, button::ButtonState, keyboard::KeyState},
     event::{Connection, Device, DeviceCapability, EiEvent},
 };
 use std::{
-    sync::{
-        Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -22,9 +19,11 @@ const WHEEL_STEP: i32 = 120;
 /// window gets the focus took up to 85 ms to arrive.
 const TEXT_DELAY: Duration = Duration::from_millis(120);
 
+/// The protocol's limit for one piece of text. KWin drops longer ones silently.
+const MAX_TEXT_BYTES: usize = 254;
+
 pub struct Input {
-    /// Whether the screen is locked, if the system reports it.
-    locked: Option<Arc<AtomicBool>>,
+    locked: LockState,
     connection: Connection,
     started: Instant,
     state: Mutex<State>,
@@ -44,7 +43,7 @@ struct State {
 }
 
 impl Input {
-    pub fn new(connection: Connection, locked: Option<Arc<AtomicBool>>) -> Self {
+    pub fn new(connection: Connection, locked: LockState) -> Self {
         Self {
             locked,
             connection,
@@ -111,10 +110,8 @@ impl Input {
     /// here while holding the state, so no key can be pressed after that.
     fn unlocked(&self) -> Result<MutexGuard<'_, State>> {
         let state = self.state();
-        match &self.locked {
-            Some(locked) if locked.load(Ordering::SeqCst) => Err(Error::Locked),
-            _ => Ok(state),
-        }
+        self.locked.check()?;
+        Ok(state)
     }
 
     pub fn move_pointer(&self, to: Point) -> Result<()> {
@@ -183,8 +180,12 @@ impl Input {
         }
         let state = self.unlocked()?;
         let device = state.device(&state.text, "text input")?;
-        interface::<ei::Text>(device, "text input")?.utf8(text);
-        self.send(device)
+        let input = interface::<ei::Text>(device, "text input")?;
+        for piece in pieces(text) {
+            input.utf8(piece);
+            self.send(device)?;
+        }
+        Ok(())
     }
 
     pub fn release_all(&self) -> Result<()> {
@@ -252,7 +253,7 @@ fn interface<T: ei::Interface>(device: &Device, name: &'static str) -> Result<T>
     device.interface::<T>().ok_or(Error::Missing(name))
 }
 
-fn track(held: &mut Vec<u32>, code: u32, pressed: bool) {
+pub fn track(held: &mut Vec<u32>, code: u32, pressed: bool) {
     held.retain(|other| *other != code);
     if pressed {
         held.push(code);
@@ -275,8 +276,17 @@ fn key_state(pressed: bool) -> KeyState {
     }
 }
 
+/// Splits text into pieces that fit in one message, never inside a character.
+fn pieces(mut text: &str) -> impl Iterator<Item = &str> {
+    std::iter::from_fn(move || {
+        let (piece, rest) = text.split_at(text.floor_char_boundary(MAX_TEXT_BYTES));
+        text = rest;
+        (!piece.is_empty()).then_some(piece)
+    })
+}
+
 /// Key codes from the kernel's `input-event-codes.h`.
-fn key_code(key: Key) -> Option<u32> {
+pub fn key_code(key: Key) -> Option<u32> {
     /// Finds `c` in a keyboard row whose codes run upwards from `first`.
     fn row(c: char, keys: &str, first: u32) -> Option<u32> {
         keys.chars()
@@ -338,6 +348,20 @@ mod tests {
         }
         assert_eq!(key_code(Key::Character('é')), None);
         assert_eq!(key_code(Key::Function(13)), None);
+    }
+
+    #[test]
+    fn long_text_is_split_between_characters() {
+        // Three bytes each, so 254 falls inside a character.
+        let text = "丁".repeat(200);
+        let split: Vec<_> = pieces(&text).collect();
+        assert_eq!(split.concat(), text);
+        assert_eq!(
+            split.iter().map(|p| p.len()).collect::<Vec<_>>(),
+            [252, 252, 96]
+        );
+        assert_eq!(pieces("short").collect::<Vec<_>>(), ["short"]);
+        assert_eq!(pieces("").count(), 0);
     }
 
     #[test]

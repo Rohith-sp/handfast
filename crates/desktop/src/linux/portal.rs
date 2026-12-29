@@ -1,7 +1,11 @@
 //! One desktop portal session that carries both screen images and input.
 
 use super::{
-    accessibility::Accessibility, capture::Capture, input::Input, kwin::Kwin, lock::LockWatch,
+    accessibility::Accessibility,
+    capture::Capture,
+    input::Input,
+    kwin::Kwin,
+    lock::{LockState, LockWatch},
     system,
 };
 use crate::{
@@ -20,11 +24,7 @@ use std::{
     io::{ErrorKind, Write},
     os::unix::{fs::OpenOptionsExt, net::UnixStream},
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
     thread::JoinHandle,
     time::Duration,
 };
@@ -36,8 +36,7 @@ pub struct Portal {
     input: Arc<Input>,
     kwin: Option<Kwin>,
     accessibility: Accessibility,
-    /// Missing if the system does not report it.
-    locked: Option<Arc<AtomicBool>>,
+    locked: LockState,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -48,8 +47,7 @@ struct Opened {
     input: Arc<Input>,
     kwin: Option<Kwin>,
     accessibility: Accessibility,
-    /// Missing if the system does not report it.
-    locked: Option<Arc<AtomicBool>>,
+    locked: LockState,
 }
 
 impl Portal {
@@ -86,15 +84,6 @@ impl Portal {
 }
 
 impl Portal {
-    /// Keeps the contents of windows hidden behind the lock screen. `Input`
-    /// makes its own check.
-    fn unlocked(&self) -> Result<()> {
-        match &self.locked {
-            Some(locked) if locked.load(Ordering::SeqCst) => Err(Error::Locked),
-            _ => Ok(()),
-        }
-    }
-
     fn window_control(&self) -> Result<&Kwin> {
         self.kwin
             .as_ref()
@@ -119,10 +108,7 @@ impl Desktop for Portal {
         &self.screens
     }
     fn locked(&self) -> Result<bool> {
-        self.locked
-            .as_ref()
-            .map(|locked| locked.load(Ordering::SeqCst))
-            .ok_or(Error::Missing("the state of the lock screen"))
+        self.locked.reported()
     }
     fn frame(&self, screen: usize, after: Option<u64>, timeout: Duration) -> Result<Frame> {
         self.capture.frame(screen, after, timeout)
@@ -146,26 +132,21 @@ impl Desktop for Portal {
         self.input.release_all()
     }
     fn windows(&self) -> Result<Vec<Window>> {
-        self.unlocked()?;
+        self.locked.check()?;
         self.window_control()?.windows()
     }
     fn control_window(&self, id: &str, action: WindowAction) -> Result<()> {
-        self.unlocked()?;
+        self.locked.check()?;
         self.window_control()?.control(id, action)
     }
     fn controls(&self, window: &str) -> Result<Controls> {
-        let mut open = self.windows()?;
-        let index = open.iter().position(|open| open.id == window);
-        let window = open.swap_remove(index.ok_or(Error::Missing("that window"))?);
-        open.retain(|other| other.pid == window.pid);
-        let others = open.into_iter().map(|other| other.title).collect();
-        let controls = self.accessibility.controls(window, others)?;
+        let controls = self.accessibility.controls(self.windows()?, window)?;
         // Reading takes a while, so the screen may have been locked meanwhile.
-        self.unlocked()?;
+        self.locked.check()?;
         Ok(controls)
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
-        self.unlocked()?;
+        self.locked.check()?;
         self.accessibility.invoke(control, action)
     }
 }
@@ -178,7 +159,7 @@ async fn serve(
     mut stopped: oneshot::Receiver<()>,
 ) {
     let mut lock = LockWatch::start().await.ok();
-    let locked = lock.as_ref().map(LockWatch::state);
+    let locked = lock.as_ref().map(LockWatch::state).unwrap_or_default();
     let (ready, session, mut events) = match connect(&token, locked).await {
         Ok(parts) => parts,
         Err(error) => {
@@ -196,12 +177,7 @@ async fn serve(
             tokio::select! {
                 _ = &mut stopped => break,
                 _ = closed.next() => break,
-                locked = async {
-                    match &mut lock {
-                        Some(lock) => lock.changed().await,
-                        None => std::future::pending().await,
-                    }
-                } => match locked {
+                locked = LockWatch::next(&mut lock) => match locked {
                     Some(true) => { let _ = input.release_all(); }
                     Some(false) => {}
                     None => break,
@@ -214,13 +190,13 @@ async fn serve(
         }
     }
     input.close();
-    let _ = tokio::time::timeout(Duration::from_secs(8), accessibility.close()).await;
+    accessibility.close_in_time().await;
     let _ = session.close().await;
 }
 
 async fn connect(
     token: &Path,
-    locked: Option<Arc<AtomicBool>>,
+    locked: LockState,
 ) -> Result<(Opened, Session<RemoteDesktop>, EiConvertEventStream)> {
     let portal = |error| match error {
         ashpd::Error::Response(ResponseError::Cancelled) => Error::PermissionDenied,

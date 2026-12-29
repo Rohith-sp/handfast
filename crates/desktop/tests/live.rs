@@ -120,6 +120,16 @@ fn click(desktop: &dyn Desktop, colour: [u8; 3]) {
     desktop.click(Button::Left).unwrap();
 }
 
+/// Opens the full-screen window and waits until it is fully drawn. Clicks
+/// during its opening animation do not reach it.
+fn full_screen(desktop: &dyn Desktop) -> Window {
+    let window = Window::open(&[]);
+    for colour in CORNERS {
+        locate(desktop, colour);
+    }
+    window
+}
+
 /// Only one test may use the desktop at a time.
 fn connect() -> (MutexGuard<'static, ()>, Arc<dyn Desktop>) {
     static DESKTOP: Mutex<()> = Mutex::new(());
@@ -137,11 +147,7 @@ fn connect() -> (MutexGuard<'static, ()>, Arc<dyn Desktop>) {
 fn clicks_corners_and_types() {
     let (_turn, desktop) = connect();
 
-    let window = Window::open(&[]);
-    // The window must be fully drawn before the first click.
-    for colour in CORNERS {
-        locate(&*desktop, colour);
-    }
+    let window = full_screen(&*desktop);
     for (number, colour) in CORNERS.into_iter().enumerate() {
         let started = Instant::now();
         click(&*desktop, colour);
@@ -194,6 +200,24 @@ fn wait_for(desktop: &dyn Desktop, title: &str, check: impl Fn(&Listed) -> bool)
             _ => std::thread::sleep(Duration::from_millis(30)),
         }
     }
+}
+
+/// X11 has few spare keys, so long text has to reuse them while the app is
+/// still reading. Caps Lock must not change the text.
+#[test]
+#[ignore = "controls the real desktop"]
+fn types_many_different_characters() {
+    let (_turn, desktop) = connect();
+    let window = full_screen(&*desktop);
+    click(&*desktop, TEXT_BOX);
+    let mut text: String = ('!'..='~').chain('à'..='ö').chain('一'..='丿').collect();
+    text += "The End";
+    desktop.type_text(&text).unwrap();
+    window.expect(&format!("text {text}"));
+
+    desktop.shortcut(&[Key::Ctrl, Key::Character('a')]).unwrap();
+    desktop.type_text("Mixed Case").unwrap();
+    window.expect("text Mixed Case");
 }
 
 #[test]
@@ -369,7 +393,7 @@ fn stops_at_the_lock_screen() {
             std::thread::sleep(Duration::from_millis(5));
         }
     };
-    let window = Window::open(&[]);
+    let window = full_screen(desktop);
     click(desktop, TEXT_BOX);
     desktop.key(Key::Shift, true).unwrap();
     window.expect("shift down");
@@ -401,9 +425,16 @@ fn stops_at_the_lock_screen() {
         typing.join().unwrap()
     });
     let pretend = PretendLocked;
-    blocked(typing);
+    // Only Wayland needs that wait. X11 can finish typing before the lock.
+    let typed = match typing {
+        Ok(()) if std::env::var_os("WAYLAND_DISPLAY").is_none() => "late",
+        result => {
+            blocked(result);
+            ""
+        }
+    };
     drop(pretend);
     wait(false);
     desktop.type_text("yes").unwrap();
-    window.expect("text yes");
+    window.expect(&format!("text {typed}yes"));
 }

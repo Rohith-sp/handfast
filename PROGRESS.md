@@ -22,11 +22,15 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Accessibility passes its live test with a Qt window: reading controls, pressing a button, checking a box, focusing a text box and typing into it. Passwords, hidden and disabled controls are handled. The accessibility setting is off again afterwards. Reading KCalc and KWrite also worked, in 80 to 150 ms.
 - Text typed right after a shortcut in a newly focused window could arrive first. Fixed by a longer wait, see decision 8.
 - Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. Not tested yet: a real lock and unlock, including whether the portal session survives it.
+- The X11 backend passes all five live tests in a virtual X server with Openbox. Untested: a real X11 desktop, several monitors, other window managers, a second keyboard layout.
+- Wayland dropped text longer than 254 bytes. The fix has a unit test, but the live test `types_many_different_characters` has not passed on Wayland yet. It failed there before the fix.
+- `stops_at_the_lock_screen` failed twice in the last Wayland runs: once before the test waited for its window to be drawn, and once when the owner was typing. It passed the three runs after that.
+- Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
 - CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. Windows and macOS have no backend yet, so CI only covers the shared code there.
 - Untested: other display scales, several monitors, permission after a reboot, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
-- Not built yet: window control outside KDE, X11, Windows and macOS backends.
+- Not built yet: window control outside KDE on Wayland, Windows and macOS backends.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
-Next step: with the owner present, test a real lock and unlock, and permission after a reboot, which the Phase 1 exit test needs. Then the X11, Windows and macOS backends.
+Next step: with the owner's go-ahead, run the live tests once on Wayland, test a real lock and unlock, and test permission after a reboot, which the Phase 1 exit test needs. Then the Windows and macOS backends.
