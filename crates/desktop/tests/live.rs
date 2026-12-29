@@ -155,6 +155,24 @@ fn full_screen(desktop: &dyn Desktop) -> Window {
     for colour in CORNERS {
         locate(desktop, colour);
     }
+    // While an app goes full screen, macOS puts a second window over it that
+    // takes the clicks.
+    #[cfg(target_os = "macos")]
+    {
+        let deadline = Instant::now() + Duration::from_secs(6);
+        let pid = Some(window.process.id());
+        while desktop
+            .windows()
+            .unwrap()
+            .iter()
+            .filter(|w| w.pid == pid)
+            .count()
+            != 1
+        {
+            assert!(Instant::now() < deadline, "still going full screen");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
     window
 }
 

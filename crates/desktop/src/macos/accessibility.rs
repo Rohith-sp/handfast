@@ -118,7 +118,11 @@ fn describe(element: &Element, id: String, depth: usize) -> Outcome<(Control, bo
         Err(AXError::NoValue | AXError::AttributeUnsupported) => String::new(),
         subrole => subrole?,
     };
-    let password = subrole == "AXSecureTextField" || role == "AXSecureTextField";
+    let described = element.text("AXRoleDescription").unwrap_or_default();
+    // Qt gives no subrole, only the description, which is in the user's language.
+    let mut password = role == "AXSecureTextField"
+        || subrole == "AXSecureTextField"
+        || described == "secure text field";
     let checkable = role == "AXCheckBox" || role == "AXRadioButton";
     let (mut value, mut checked, mut whole) = (None, None, true);
     if !password {
@@ -127,6 +131,8 @@ fn describe(element: &Element, id: String, depth: usize) -> Outcome<(Control, bo
                 let (text, number) = plain(&found);
                 if checkable {
                     checked = number.map(|number| number == 1.0);
+                } else if text.as_deref().is_some_and(is_masked) {
+                    password = true;
                 } else if let Some(text) = text {
                     let units: Vec<u16> = text.encode_utf16().collect();
                     let (text, all) = shorten(&units, MAX_TEXT);
@@ -165,9 +171,31 @@ fn describe(element: &Element, id: String, depth: usize) -> Outcome<(Control, bo
         role: if password {
             "password text".into()
         } else {
-            text("AXRoleDescription").unwrap_or(role)
+            Some(described)
+                .filter(|text| !text.is_empty())
+                .unwrap_or(role)
         },
         actions,
     };
     Ok((control, whole))
+}
+
+/// Whether this is what a password box shows. Even the dots tell too much,
+/// because they show the length.
+fn is_masked(text: &str) -> bool {
+    !text.is_empty()
+        && text
+            .chars()
+            .all(|c| matches!(c, '•' | '●' | '⦁' | '∙' | '*'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn password_dots_are_recognized() {
+        assert!(is_masked("••••••") && is_masked("***"));
+        assert!(!is_masked("") && !is_masked("• item") && !is_masked("a"));
+    }
 }
