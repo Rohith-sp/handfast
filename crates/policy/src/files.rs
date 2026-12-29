@@ -110,6 +110,11 @@ impl Places {
                 let found = self.writing(&path);
                 (Action::WriteFile(path), found)
             }
+            Action::ReplaceFile(path) => {
+                let path = resolve(&path)?;
+                let found = self.changing(&path, Level::Other);
+                (Action::ReplaceFile(path), found)
+            }
             Action::MoveFile { from, to } => {
                 let (from, to) = (resolve(&from)?, resolve(&to)?);
                 // Moving something away changes both places.

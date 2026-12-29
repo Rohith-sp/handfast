@@ -1,0 +1,32 @@
+[package]
+name = "handfast-agent"
+description = "The task loop of handfast: asks a model, runs tools, checks the results"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+genai = { version = "0.7.7", default-features = false, features = ["system-proxy"] }
+handfast-policy = { version = "0.1.0", path = "../policy" }
+process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object", "process-group", "tokio1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1.55.1", features = ["io-util", "macros", "process", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+trash = "5.4"
+
+# The other systems bring their own TLS, which also needs no C compiler.
+[target.'cfg(target_os = "linux")'.dependencies]
+genai = { version = "0.7.7", default-features = false, features = ["rustls-tls"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+genai = { version = "0.7.7", default-features = false, features = ["native-tls"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.55.1", features = ["net", "rt-multi-thread"] }

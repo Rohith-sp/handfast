@@ -204,3 +204,14 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 - Every Windows shell command asks for now, because the parser only knows `sh`.
 - Keys, password stores, browser profiles and handfast's own files are off limits, and approval does not change that for the file tools. For shell commands it only covers paths that the command names.
 - Every decision is in the audit log before anything happens. If the log cannot be written, nothing is done. Known secrets and common key formats are hidden in it, but no pattern finds every secret.
+
+## 21. The task loop (2026-12-29)
+
+- Models are reached through `genai` 0.7, which covers every provider in the brief and other services that speak the OpenAI protocol. `rig` was the other candidate, but it brings an agent framework of its own.
+- An answer without a tool call ends the task. If the last change was not followed by a result that shows the current state, handfast asks the model to check twice, and then reports the task as unchecked. This only proves that the model looked, not that it judged correctly.
+- After two failures in a row the model is told to try another way. An action that failed twice is not done a third time in the same form, and eight failures in a row end the task.
+- A task asks the user to go on after a number of steps, and when its estimated cost reaches the limit. If the provider does not report how much was used, it asks after every answer.
+- Dropping the work stops it. A command runs in its own process group, or job object on Windows, and everything in it ends with the command. A program that starts its own session gets away on Linux and macOS.
+- Commands do not get environment variables with names like KEY, TOKEN or PASSWORD.
+- `genai` uses rustls on Linux, and the TLS of the system on Windows and macOS. This way both can be checked from Linux.
+- Not built yet: background commands, shortening of long conversations, and prompt caching.

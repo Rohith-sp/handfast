@@ -7,7 +7,7 @@ mod shell;
 
 pub use audit::Audit;
 use files::Places;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
     fmt,
@@ -46,7 +46,8 @@ pub enum Mode {
 }
 
 /// Why something needs the user's approval in every mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Risk {
     Payment,
     /// Sending a message or posting something.
@@ -86,8 +87,10 @@ pub enum Action {
         directory: PathBuf,
     },
     ReadFile(PathBuf),
-    /// Creates or replaces a file.
+    /// Creates a file. It must not replace one that exists by then.
     WriteFile(PathBuf),
+    /// Changes the content of a file.
+    ReplaceFile(PathBuf),
     MoveFile {
         from: PathBuf,
         to: PathBuf,
@@ -103,7 +106,8 @@ impl fmt::Display for Action {
                 write!(f, "run `{command}` in {}", directory.display())
             }
             Self::ReadFile(path) => write!(f, "read {}", path.display()),
-            Self::WriteFile(path) => write!(f, "write {}", path.display()),
+            Self::WriteFile(path) => write!(f, "create {}", path.display()),
+            Self::ReplaceFile(path) => write!(f, "change {}", path.display()),
             Self::MoveFile { from, to } => {
                 write!(f, "move {} to {}", from.display(), to.display())
             }
@@ -171,13 +175,25 @@ impl Assessment {
 /// Permission to do one action once. It cannot be copied.
 #[derive(Debug)]
 #[must_use]
-pub struct Permit(Action);
+pub struct Permit {
+    action: Action,
+    only_reads: bool,
+}
 
 impl Permit {
+    /// Whether the action is known to change nothing.
+    pub fn only_reads(&self) -> bool {
+        self.only_reads
+    }
+
+    pub fn action(&self) -> &Action {
+        &self.action
+    }
+
     /// What was allowed. Paths are resolved, so use these and not the ones that
     /// were asked for. This uses up the permit.
     pub fn redeem(self) -> Action {
-        self.0
+        self.action
     }
 }
 
@@ -252,7 +268,10 @@ impl Policy {
         let (action, found) = self.places.assess(action)?;
         let found = found.with(claimed.iter().copied());
         let decision = match decide(self.mode(), &found) {
-            Verdict::Allow => Decision::Allowed(Permit(action.clone())),
+            Verdict::Allow => Decision::Allowed(Permit {
+                action: action.clone(),
+                only_reads: found.level == Level::Read,
+            }),
             Verdict::Refuse(reason) => Decision::Refused(reason),
             Verdict::Ask => Decision::Ask(Request {
                 action: action.clone(),
@@ -290,13 +309,16 @@ impl Policy {
         self.audit.write("answer", Some(&action), outcome)?;
         Ok(match refusal {
             Some(reason) => Decision::Refused(reason),
-            None => Decision::Allowed(Permit(action)),
+            None => Decision::Allowed(Permit {
+                only_reads: found.level == Level::Read,
+                action,
+            }),
         })
     }
 
-    pub fn deny(&self, request: Request) -> Result<()> {
-        self.audit
-            .write("answer", Some(&request.action), "denied by the user")
+    /// Gives up a request. `reason` is for the log.
+    pub fn deny(&self, request: Request, reason: &str) -> Result<()> {
+        self.audit.write("answer", Some(&request.action), reason)
     }
 
     pub fn audit(&self) -> &Audit {
@@ -450,7 +472,7 @@ mod tests {
         let Decision::Ask(request) = setup.check(Action::WriteFile(path)) else {
             panic!("not asked");
         };
-        setup.policy.deny(request).unwrap();
+        setup.policy.deny(request, "denied by the user").unwrap();
         let log = setup.log();
         assert_eq!(log.lines().count(), 2, "{log}");
         assert!(log.contains("asking the user") && log.contains("denied by the user"));

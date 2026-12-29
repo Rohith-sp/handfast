@@ -47,6 +47,8 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
+Slices 1 and 2 are written. The loop passes with a scripted model, but no real model has been tried. Moving to the trash is untested. Next is slice 3.
+
 One commit for each slice, in this order:
 
 1. `crates/policy`: actions, modes, the always-ask list, the blocklist, approvals and the audit log. Tools accept only a permit, which only this crate can create.
@@ -62,4 +64,4 @@ Rules for the later slices:
 - Remove API keys from the environment of commands.
 - Stop within 500 ms: call `release_all` at once and again when the current action returns, send text in small pieces, do not wait for `controls` or `invoke`, and end the whole process tree of a command.
 
-The exit test needs a model key from the owner, a spending limit, and a yes to use the real screen. CI runs only on `main` and pull requests.
+The exit test needs a model key from the owner, a spending limit, and a yes to use the real screen. CI also runs on the `agent` branch.
