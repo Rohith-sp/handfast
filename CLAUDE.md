@@ -19,3 +19,4 @@ An open-source desktop agent that works with any model and can be controlled fro
 ## Layout
 
 - `crates/desktop`: the `Desktop` interface, and one backend per system. `src/linux` has the Wayland portal backend and the X11 backend. `src/windows` and `src/macos` have the other backends, the only places where `unsafe` is allowed. `holding.rs`, `polling.rs` and `worker.rs` are shared by several backends.
+- `crates/policy`: decides what the agent may do, and keeps the audit log. Tools take a `Permit` that only this crate can create.

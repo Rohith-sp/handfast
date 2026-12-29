@@ -1,0 +1,458 @@
+//! Decides what the agent may do. Tools take a [`Permit`], and only this crate
+//! can create one, so no action gets around these rules.
+
+mod audit;
+mod files;
+mod shell;
+
+pub use audit::Audit;
+use files::Places;
+use serde::Serialize;
+use std::{
+    collections::BTreeSet,
+    fmt,
+    path::PathBuf,
+    sync::{Mutex, PoisonError},
+    time::{Duration, Instant},
+};
+
+/// How long the user has to answer a [`Request`].
+const APPROVAL_TIME: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("handfast could not write its audit log, so it did nothing: {0}")]
+    Audit(std::io::Error),
+    #[error("handfast could not find out which file {0} is: {1}")]
+    Path(PathBuf, std::io::Error),
+    #[error("{0}")]
+    Setup(String),
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// How much the agent may do by itself.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum Mode {
+    /// Reads and answers, changes nothing.
+    Watch,
+    /// Asks before every change.
+    Ask,
+    /// Does low-risk things by itself and asks for the rest.
+    #[default]
+    Auto,
+    /// Asks only for what is on the always-ask list, see [`Risk`].
+    Full,
+}
+
+/// Why something needs the user's approval in every mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum Risk {
+    Payment,
+    /// Sending a message or posting something.
+    Message,
+    Deletion,
+    Credentials,
+    Security,
+    Install,
+    Root,
+    DownloadedScript,
+    /// handfast cannot tell what it would do.
+    Unclear,
+}
+
+impl fmt::Display for Risk {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Payment => "it could spend money",
+            Self::Message => "it could send or publish something",
+            Self::Deletion => "it could delete something for good",
+            Self::Credentials => "it uses passwords or keys",
+            Self::Security => "it could change security settings or what starts by itself",
+            Self::Install => "it could install software",
+            Self::Root => "it needs administrator rights",
+            Self::DownloadedScript => "it runs a script or program from an unusual place",
+            Self::Unclear => "handfast cannot tell what it would do",
+        })
+    }
+}
+
+/// Something the agent wants to do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub enum Action {
+    /// Runs a command with `sh` in `directory`.
+    Shell {
+        command: String,
+        directory: PathBuf,
+    },
+    ReadFile(PathBuf),
+    /// Creates or replaces a file.
+    WriteFile(PathBuf),
+    MoveFile {
+        from: PathBuf,
+        to: PathBuf,
+    },
+    TrashFile(PathBuf),
+    DeleteFile(PathBuf),
+}
+
+impl fmt::Display for Action {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Shell { command, directory } => {
+                write!(f, "run `{command}` in {}", directory.display())
+            }
+            Self::ReadFile(path) => write!(f, "read {}", path.display()),
+            Self::WriteFile(path) => write!(f, "write {}", path.display()),
+            Self::MoveFile { from, to } => {
+                write!(f, "move {} to {}", from.display(), to.display())
+            }
+            Self::TrashFile(path) => write!(f, "move {} to the trash", path.display()),
+            Self::DeleteFile(path) => write!(f, "delete {} for good", path.display()),
+        }
+    }
+}
+
+/// How far an action reaches, from harmless to worst.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Level {
+    /// Changes nothing.
+    Read,
+    /// A small change that is easy to undo.
+    Low,
+    /// Anything else that is not on the always-ask list.
+    Other,
+}
+
+/// What an action would do, as far as handfast can tell.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Assessment {
+    level: Level,
+    risks: BTreeSet<Risk>,
+    /// Set if it touches something that is off limits.
+    blocked: Option<String>,
+}
+
+impl Assessment {
+    fn new(level: Level) -> Self {
+        Self {
+            level,
+            risks: BTreeSet::new(),
+            blocked: None,
+        }
+    }
+
+    fn risk(risk: Risk) -> Self {
+        Self::new(Level::Other).with([risk])
+    }
+
+    fn blocked(reason: String) -> Self {
+        Self {
+            blocked: Some(reason),
+            ..Self::new(Level::Other)
+        }
+    }
+
+    fn with(mut self, risks: impl IntoIterator<Item = Risk>) -> Self {
+        self.risks.extend(risks);
+        self
+    }
+
+    /// The worst of both.
+    fn and(self, other: Self) -> Self {
+        Self {
+            level: self.level.max(other.level),
+            risks: self.risks.into_iter().chain(other.risks).collect(),
+            blocked: self.blocked.or(other.blocked),
+        }
+    }
+}
+
+/// Permission to do one action once. It cannot be copied.
+#[derive(Debug)]
+#[must_use]
+pub struct Permit(Action);
+
+impl Permit {
+    /// What was allowed. Paths are resolved, so use these and not the ones that
+    /// were asked for. This uses up the permit.
+    pub fn redeem(self) -> Action {
+        self.0
+    }
+}
+
+/// An action that waits for the user's answer. It cannot be copied, and it is
+/// used up by the answer.
+#[derive(Debug)]
+#[must_use]
+pub struct Request {
+    action: Action,
+    claimed: BTreeSet<Risk>,
+    risks: BTreeSet<Risk>,
+    expires: Instant,
+}
+
+impl Request {
+    /// Exactly what would be done. Show this to the user, not the model's own
+    /// description.
+    pub fn action(&self) -> &Action {
+        &self.action
+    }
+
+    /// Why it is on the always-ask list. Empty if only the mode requires asking.
+    pub fn risks(&self) -> impl Iterator<Item = Risk> {
+        self.risks.iter().copied()
+    }
+
+    pub fn expires(&self) -> Instant {
+        self.expires
+    }
+}
+
+#[derive(Debug)]
+#[must_use]
+pub enum Decision {
+    Allowed(Permit),
+    Ask(Request),
+    /// Not even the user's approval allows this. Holds the reason.
+    Refused(String),
+}
+
+pub struct Policy {
+    mode: Mutex<Mode>,
+    places: Places,
+    audit: Audit,
+}
+
+impl Policy {
+    /// `home` is the user's folder. `own` lists handfast's settings, data and
+    /// logs, which the agent may not touch.
+    pub fn new(mode: Mode, home: PathBuf, own: Vec<PathBuf>, audit: Audit) -> Result<Self> {
+        Ok(Self {
+            mode: Mutex::new(mode),
+            places: Places::new(home, own)?,
+            audit,
+        })
+    }
+
+    pub fn mode(&self) -> Mode {
+        *self.mode.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Only for the user. Nothing that the model says may lead to this.
+    pub fn set_mode(&self, mode: Mode) -> Result<()> {
+        self.audit.write("mode", None, &format!("{mode:?}"))?;
+        *self.mode.lock().unwrap_or_else(PoisonError::into_inner) = mode;
+        Ok(())
+    }
+
+    /// Decides about an action. `claimed` holds the risks that the model sees in
+    /// it. They can only make the decision stricter.
+    pub fn check(&self, action: Action, claimed: BTreeSet<Risk>) -> Result<Decision> {
+        let (action, found) = self.places.assess(action)?;
+        let found = found.with(claimed.iter().copied());
+        let decision = match decide(self.mode(), &found) {
+            Verdict::Allow => Decision::Allowed(Permit(action.clone())),
+            Verdict::Refuse(reason) => Decision::Refused(reason),
+            Verdict::Ask => Decision::Ask(Request {
+                action: action.clone(),
+                claimed,
+                risks: found.risks,
+                expires: Instant::now() + APPROVAL_TIME,
+            }),
+        };
+        let outcome = match &decision {
+            Decision::Allowed(_) => "allowed",
+            Decision::Ask(_) => "asking the user",
+            Decision::Refused(reason) => reason,
+        };
+        self.audit.write("check", Some(&action), outcome)?;
+        Ok(decision)
+    }
+
+    /// Turns the user's yes into a permit for this one action. Everything is
+    /// checked again, because files and the mode can change while the user
+    /// thinks.
+    pub fn approve(&self, request: Request) -> Result<Decision> {
+        let late = Instant::now() > request.expires;
+        let (action, found) = self.places.assess(request.action.clone())?;
+        let found = found.with(request.claimed);
+        let refusal = if late {
+            Some("the approval came too late".into())
+        } else if action != request.action || !found.risks.is_subset(&request.risks) {
+            Some("something changed after the user was asked".into())
+        } else if let Verdict::Refuse(reason) = decide(self.mode(), &found) {
+            Some(reason)
+        } else {
+            None
+        };
+        let outcome = refusal.as_deref().unwrap_or("approved by the user");
+        self.audit.write("answer", Some(&action), outcome)?;
+        Ok(match refusal {
+            Some(reason) => Decision::Refused(reason),
+            None => Decision::Allowed(Permit(action)),
+        })
+    }
+
+    pub fn deny(&self, request: Request) -> Result<()> {
+        self.audit
+            .write("answer", Some(&request.action), "denied by the user")
+    }
+
+    pub fn audit(&self) -> &Audit {
+        &self.audit
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Verdict {
+    Allow,
+    Ask,
+    Refuse(String),
+}
+
+fn decide(mode: Mode, found: &Assessment) -> Verdict {
+    if let Some(reason) = &found.blocked {
+        return Verdict::Refuse(reason.clone());
+    }
+    let harmless = found.level == Level::Read && found.risks.is_empty();
+    match mode {
+        _ if harmless => Verdict::Allow,
+        Mode::Watch => Verdict::Refuse("in Watch mode handfast changes nothing".into()),
+        _ if !found.risks.is_empty() => Verdict::Ask,
+        Mode::Ask => Verdict::Ask,
+        Mode::Auto if found.level > Level::Low => Verdict::Ask,
+        Mode::Auto | Mode::Full => Verdict::Allow,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Setup {
+        policy: Policy,
+        home: PathBuf,
+        _folder: tempfile::TempDir,
+    }
+
+    fn setup(mode: Mode) -> Setup {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().canonicalize().unwrap();
+        let own = home.join(".config/handfast");
+        std::fs::create_dir_all(&own).unwrap();
+        let audit = Audit::open(&own.join("audit.jsonl"), Vec::new()).unwrap();
+        Setup {
+            policy: Policy::new(mode, home.clone(), vec![own], audit).unwrap(),
+            home,
+            _folder: folder,
+        }
+    }
+
+    impl Setup {
+        fn check(&self, action: Action) -> Decision {
+            self.policy.check(action, BTreeSet::new()).unwrap()
+        }
+        fn log(&self) -> String {
+            std::fs::read_to_string(self.home.join(".config/handfast/audit.jsonl")).unwrap()
+        }
+    }
+
+    #[test]
+    fn each_mode_follows_the_table() {
+        let risky = Assessment::risk(Risk::Root);
+        let [read, low, other] = [Level::Read, Level::Low, Level::Other].map(Assessment::new);
+        let ask = || Verdict::Ask;
+        for (mode, expected) in [
+            (Mode::Ask, [Verdict::Allow, ask(), ask(), ask()]),
+            (Mode::Auto, [Verdict::Allow, Verdict::Allow, ask(), ask()]),
+            (
+                Mode::Full,
+                [Verdict::Allow, Verdict::Allow, Verdict::Allow, ask()],
+            ),
+        ] {
+            let found = [&read, &low, &other, &risky].map(|found| decide(mode, found));
+            assert_eq!(found, expected, "{mode:?}");
+        }
+        assert_eq!(decide(Mode::Watch, &read), Verdict::Allow);
+        for found in [&low, &other, &risky] {
+            assert!(matches!(decide(Mode::Watch, found), Verdict::Refuse(_)));
+        }
+    }
+
+    #[test]
+    fn the_model_can_only_make_it_stricter() {
+        let setup = setup(Mode::Full);
+        let path = setup.home.join("new.txt");
+        assert!(matches!(
+            setup.check(Action::WriteFile(path.clone())),
+            Decision::Allowed(_)
+        ));
+        let claimed = BTreeSet::from([Risk::Message]);
+        let decision = setup.policy.check(Action::WriteFile(path.clone()), claimed);
+        assert!(matches!(decision.unwrap(), Decision::Ask(_)));
+        // A harmless claim does not hide a real risk.
+        let claimed = BTreeSet::from([Risk::Message]);
+        let decision = setup.policy.check(Action::DeleteFile(path), claimed);
+        let Decision::Ask(request) = decision.unwrap() else {
+            panic!("not asked");
+        };
+        assert!(request.risks().any(|risk| risk == Risk::Deletion));
+    }
+
+    #[test]
+    fn an_approval_is_for_the_same_action_only() {
+        let setup = setup(Mode::Ask);
+        let path = setup.home.join("a.txt");
+        let ask = || match setup.check(Action::WriteFile(path.clone())) {
+            Decision::Ask(request) => request,
+            other => panic!("{other:?}"),
+        };
+        let Decision::Allowed(permit) = setup.policy.approve(ask()).unwrap() else {
+            panic!("not allowed");
+        };
+        assert_eq!(permit.redeem(), Action::WriteFile(path.clone()));
+
+        let mut late = ask();
+        late.expires = Instant::now() - Duration::from_secs(1);
+        assert!(matches!(
+            setup.policy.approve(late).unwrap(),
+            Decision::Refused(_)
+        ));
+
+        let request = ask();
+        setup.policy.set_mode(Mode::Watch).unwrap();
+        assert!(matches!(
+            setup.policy.approve(request).unwrap(),
+            Decision::Refused(_)
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_swapped_during_the_question_is_refused() {
+        let setup = setup(Mode::Ask);
+        let path = setup.home.join("a.txt");
+        let Decision::Ask(request) = setup.check(Action::WriteFile(path.clone())) else {
+            panic!("not asked");
+        };
+        std::os::unix::fs::symlink(setup.home.join("other.txt"), &path).unwrap();
+        assert!(matches!(
+            setup.policy.approve(request).unwrap(),
+            Decision::Refused(_)
+        ));
+    }
+
+    #[test]
+    fn everything_is_logged() {
+        let setup = setup(Mode::Ask);
+        let path = setup.home.join("a.txt");
+        let Decision::Ask(request) = setup.check(Action::WriteFile(path)) else {
+            panic!("not asked");
+        };
+        setup.policy.deny(request).unwrap();
+        let log = setup.log();
+        assert_eq!(log.lines().count(), 2, "{log}");
+        assert!(log.contains("asking the user") && log.contains("denied by the user"));
+    }
+}

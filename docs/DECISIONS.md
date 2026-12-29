@@ -194,3 +194,13 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 ## 19. Backends share the code for held keys, images and app requests (2026-12-29)
 
 `holding.rs` releases held keys at a lock and again after the unlock, on Windows and macOS. Its tests use a pretend system, so they run everywhere. `polling.rs` finds changed images on X11, Windows and macOS. `worker.rs` runs requests to apps on their own thread with a time limit, on Windows and macOS. The Wayland backend gets events instead and does not use them.
+
+## 20. The policy crate gives out permits (2026-12-29)
+
+- Tools take a `Permit`, and only `crates/policy` can create one. A permit is for one action and is used up by it. Approvals run out after five minutes, and everything is checked again when the user says yes.
+- Risks that the model reports can only make a decision stricter.
+- A list of bad shell commands can never be complete. Only commands that the parser fully understands, and that are known to read or to make a small change, run by themselves in Auto mode. Substitutions, variables, interpreters, `cd` and anything else unclear ask in every mode, also in Full.
+- In Full mode, unknown programs with plain arguments run without asking, as the brief wants. Such a program can still do harm, for example a build script, so Full is not a sandbox.
+- Every Windows shell command asks for now, because the parser only knows `sh`.
+- Keys, password stores, browser profiles and handfast's own files are off limits, and approval does not change that for the file tools. For shell commands it only covers paths that the command names.
+- Every decision is in the audit log before anything happens. If the log cannot be written, nothing is done. Known secrets and common key formats are hidden in it, but no pattern finds every secret.

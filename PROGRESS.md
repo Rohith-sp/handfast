@@ -28,7 +28,7 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - The saved permission survives a reboot. On 2026-12-29, after a restart, `clicks_corners_and_types` opened a session in 28 ms with no dialog and passed. This completes the Phase 1 exit test on Fedora KDE.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
-- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. It passed again on 2026-12-29 with the Windows backend. It has not run with the macOS backend yet.
+- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. It passed again on 2026-12-29 with the Windows and macOS backends.
 - Untested: other display scales, several monitors, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
 - The Windows backend is written: screens, images, input, windows, controls and lock detection, see decision 17. On 2026-12-29 its four live tests and the pointer precision test passed on GitHub's Windows machine, which has a usable 1024x768 desktop. Untested: a real lock, several screens, other scales, and a real PC.
 - The macOS backend is written, see decision 18. On 2026-12-29 its four live tests and the pointer test passed on GitHub's Mac. Untested: a real lock, a Retina screen, several screens, the permission dialogs, and a real Mac.
@@ -43,4 +43,23 @@ The Windows live tests run through the `Windows live tests` workflow, on pushes 
 
 The macOS live tests run the same way, through `macOS live tests` and the `macos` branch.
 
-Next step: Phase 2, the agent core. Read the brief first. Still open from Phase 1: window control on GNOME, and the untested items above.
+Still open from Phase 1: window control on GNOME, the untested items above, and repeating the Wayland live tests.
+
+## Phase 2: Agent core (in progress, on the `agent` branch)
+
+One commit for each slice, in this order:
+
+1. `crates/policy`: actions, modes, the always-ask list, the blocklist, approvals and the audit log. Tools accept only a permit, which only this crate can create.
+2. `crates/agent`: the task loop with shell and file tools. Test it against a scripted local server that speaks the OpenAI protocol, so the real provider crate and a hung model are covered. Enforce in code: evidence before "done", another route after two failures, limits on steps and spending.
+3. `crates/daemon`: the `handfast` command with approvals, Ctrl-C and SIGTERM. The local server comes in Phase 3.
+4. Desktop tools, tested with a pretend `Desktop`. Open the session only when one is used, so a shell task never shows the permission dialog.
+5. Browser tools with a profile of their own.
+
+Rules for the later slices:
+
+- Typing into a terminal window gets around the shell rules, so refuse it or treat it as a command. Send no input while an approval is waiting, and never to the terminal that runs handfast.
+- Check the active window again right before acting. A click on something unknown has to ask.
+- Remove API keys from the environment of commands.
+- Stop within 500 ms: call `release_all` at once and again when the current action returns, send text in small pieces, do not wait for `controls` or `invoke`, and end the whole process tree of a command.
+
+The exit test needs a model key from the owner, a spending limit, and a yes to use the real screen. CI runs only on `main` and pull requests.
