@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
+    ffi::OsString,
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -209,12 +210,17 @@ impl Call {
 
 /// Does what the permit allows. Paths come from the permit, not from the call.
 /// The error is for the model.
-pub async fn run(permit: Permit, call: &Call) -> Result<String, String> {
+pub async fn run(
+    permit: Permit,
+    call: &Call,
+    secret_variables: &[OsString],
+) -> Result<String, String> {
     let nothing = |()| String::new();
     match (permit.redeem(), call) {
         (Action::Shell { command, directory }, Call::RunCommand { seconds, .. }) => {
             let seconds = seconds.unwrap_or(COMMAND_TIME).min(LONGEST_COMMAND_TIME);
-            shell::run(&command, &directory, Duration::from_secs(seconds)).await
+            let limit = Duration::from_secs(seconds);
+            shell::run(&command, &directory, limit, secret_variables).await
         }
         (Action::ReadFile(path), Call::Read { from_line, .. }) => {
             let line = from_line.unwrap_or(1);

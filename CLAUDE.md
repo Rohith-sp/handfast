@@ -21,3 +21,4 @@ An open-source desktop agent that works with any model and can be controlled fro
 - `crates/desktop`: the `Desktop` interface, and one backend per system. `src/linux` has the Wayland portal backend and the X11 backend. `src/windows` and `src/macos` have the other backends, the only places where `unsafe` is allowed. `holding.rs`, `polling.rs` and `worker.rs` are shared by several backends.
 - `crates/policy`: decides what the agent may do, and keeps the audit log. Tools take a `Permit` that only this crate can create.
 - `crates/agent`: the task loop, the model connection and the tools. `tests/task.rs` runs whole tasks against a scripted model server.
+- `crates/daemon`: the `handfast` program. For now it has `handfast run`, which does one task in the terminal.

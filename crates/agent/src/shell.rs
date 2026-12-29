@@ -1,7 +1,13 @@
 //! Runs a command, and ends everything it started.
 
 use process_wrap::tokio::{ChildWrapper, CommandWrap};
-use std::{collections::VecDeque, ffi::OsStr, path::Path, process::Stdio, time::Duration};
+use std::{
+    collections::VecDeque,
+    ffi::{OsStr, OsString},
+    path::Path,
+    process::Stdio,
+    time::Duration,
+};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// Kept from the beginning and from the end of each output.
@@ -60,7 +66,14 @@ impl Kept {
 }
 
 /// The output, or the output with the reason why it failed.
-pub async fn run(command: &str, directory: &Path, limit: Duration) -> Result<String, String> {
+///
+/// `hidden` names environment variables that the command must not get.
+pub async fn run(
+    command: &str,
+    directory: &Path,
+    limit: Duration,
+    hidden: &[OsString],
+) -> Result<String, String> {
     let (shell, option) = if cfg!(windows) {
         ("powershell", "-Command")
     } else {
@@ -74,13 +87,14 @@ pub async fn run(command: &str, directory: &Path, limit: Duration) -> Result<Str
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         for (name, _) in std::env::vars_os() {
-            if is_secret(&name) {
+            if is_secret(&name) || hidden.contains(&name) {
                 process.env_remove(name);
             }
         }
     });
+    // Without the terminal, a command cannot fake or answer questions there.
     #[cfg(unix)]
-    wrapped.wrap(process_wrap::tokio::ProcessGroup::leader());
+    wrapped.wrap(process_wrap::tokio::ProcessSession);
     #[cfg(windows)]
     wrapped.wrap(process_wrap::tokio::JobObject);
     let child = wrapped
@@ -174,8 +188,8 @@ mod tests {
     async fn commands_report_their_end() {
         let folder = std::env::temp_dir();
         let long = Duration::from_secs(30);
-        assert_eq!(run("echo a", &folder, long).await, Ok("a".into()));
-        let failed = run("echo a; exit 3", &folder, long).await.unwrap_err();
+        assert_eq!(run("echo a", &folder, long, &[]).await, Ok("a".into()));
+        let failed = run("echo a; exit 3", &folder, long, &[]).await.unwrap_err();
         assert!(failed.starts_with("a") && failed.contains('3'), "{failed}");
     }
 
@@ -184,7 +198,7 @@ mod tests {
     async fn commands_report_their_end() {
         let folder = std::env::temp_dir();
         let long = Duration::from_secs(10);
-        let run = async |command: &str, limit| super::run(command, &folder, limit).await;
+        let run = async |command: &str, limit| super::run(command, &folder, limit, &[]).await;
         assert_eq!(run("echo a; echo b >&2", long).await, Ok("a\nb".into()));
         let failed = run("echo a; exit 3", long).await.unwrap_err();
         assert!(

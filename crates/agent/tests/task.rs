@@ -107,6 +107,7 @@ impl Setup {
             home: self.home.clone(),
             directory: self.home.join("work"),
             steps: 12,
+            secret_variables: Vec::new(),
         };
         agent.run("the task", stop).await
     }

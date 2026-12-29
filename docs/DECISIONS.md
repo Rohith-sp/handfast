@@ -219,3 +219,11 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 - Commands do not get environment variables with names like KEY, TOKEN or PASSWORD.
 - `genai` uses rustls on Linux, and the TLS of the system on Windows and macOS. This way both can be checked from Linux.
 - Not built yet: background commands, shortening of long conversations, and prompt caching.
+
+## 22. The command line (2026-12-29)
+
+- `handfast run` does one task. The model is chosen with options or `HANDFAST_` variables. The key comes from an environment variable, because other programs can see arguments. Saving keys comes with the setup page.
+- Only a key press in a real terminal can approve. Keys pressed before the question, or in its first half second, are ignored.
+- Commands run in a session of their own without the terminal, so they cannot answer or fake a question. Text from the model, files and commands is marked on every line, and control characters are shown as text.
+- A command that starts in the home folder itself asks in every mode if handfast does not know that it only reads, because there are keys below that folder. Work in a project folder.
+- In Full mode, a program could still read the key from the memory of handfast, which belongs to the same user.

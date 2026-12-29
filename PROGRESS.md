@@ -47,7 +47,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-Slices 1 and 2 are written. The loop passes with a scripted model, but no real model has been tried. Moving to the trash is untested. Next is slice 3.
+Slices 1 to 3 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. No real model has been tried. Next is slice 4.
 
 One commit for each slice, in this order:
 

@@ -11,6 +11,7 @@ use handfast_policy::{Action, Decision, Policy, Request};
 pub use model::{Budget, Connection, Model, Provider};
 use std::{
     collections::HashMap,
+    ffi::OsString,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -101,6 +102,9 @@ pub struct Agent<'a, U> {
     pub directory: PathBuf,
     /// Asks the user after this many answers from the model.
     pub steps: u32,
+    /// Environment variables that commands must not get, such as the one with
+    /// the API key. Common names for secrets are left out in any case.
+    pub secret_variables: Vec<OsString>,
 }
 
 /// What came of one tool call.
@@ -357,7 +361,7 @@ impl<U: User> Agent<'_, U> {
         let action = permit.action().clone();
         self.user.event(Event::Doing(&action));
         let started = Instant::now();
-        let result = tools::run(permit, call).await;
+        let result = tools::run(permit, call, &self.secret_variables).await;
         let (worked, text) = match result {
             Ok(text) => (true, text),
             Err(text) => (false, text),
