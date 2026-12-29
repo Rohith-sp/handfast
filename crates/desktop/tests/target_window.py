@@ -1,7 +1,8 @@
 """A full-screen window with a coloured target in each corner and a text box.
 
 It covers the whole screen, so test clicks cannot reach anything else. It
-prints one line per event and closes by itself after 40 seconds.
+prints one line per event and closes by itself after 40 seconds. With
+`--small TITLE` it is an ordinary small window instead.
 """
 
 import sys
@@ -68,6 +69,11 @@ class Window(QWidget):
 
 app = QApplication(sys.argv)
 window = Window()
-window.showFullScreen()
+if "--small" in sys.argv:
+    window.setWindowTitle(sys.argv[-1])
+    window.resize(400, 300)
+    window.show()
+else:
+    window.showFullScreen()
 QTimer.singleShot(40_000, app.quit)
 app.exec()

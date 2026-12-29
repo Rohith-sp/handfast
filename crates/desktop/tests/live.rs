@@ -6,12 +6,17 @@
 #![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used)]
 
-use handfast_desktop::{Button, Desktop, Frame, Key, Point, open};
+use handfast_desktop::{
+    Button, Desktop, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction, open,
+};
 use std::{
     io::{BufRead, BufReader},
     path::PathBuf,
     process::{Child, Command, Stdio},
-    sync::mpsc::{Receiver, channel},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        mpsc::{Receiver, channel},
+    },
     time::{Duration, Instant},
 };
 
@@ -24,12 +29,13 @@ struct Window {
 }
 
 impl Window {
-    fn open() -> Self {
+    fn open(arguments: &[&str]) -> Self {
         let mut process = Command::new("python3")
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/tests/target_window.py"
             ))
+            .args(arguments)
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -111,15 +117,24 @@ fn click(desktop: &dyn Desktop, colour: [u8; 3]) {
     desktop.click(Button::Left).unwrap();
 }
 
-#[test]
-#[ignore = "controls the real desktop"]
-fn clicks_corners_and_types() {
+/// Only one test may use the desktop at a time.
+fn connect() -> (MutexGuard<'static, ()>, Arc<dyn Desktop>) {
+    static DESKTOP: Mutex<()> = Mutex::new(());
+    let turn = DESKTOP.lock().unwrap_or_else(PoisonError::into_inner);
     let state = PathBuf::from(std::env::var_os("HOME").unwrap()).join(".local/state/handfast-test");
     let started = Instant::now();
     let desktop = open(&state).unwrap();
     println!("opened in {:?}: {:?}", started.elapsed(), desktop.screens());
+    // Locals drop in reverse order, so the session closes before the turn ends.
+    (turn, desktop)
+}
 
-    let window = Window::open();
+#[test]
+#[ignore = "controls the real desktop"]
+fn clicks_corners_and_types() {
+    let (_turn, desktop) = connect();
+
+    let window = Window::open(&[]);
     // The window must be fully drawn before the first click.
     for colour in CORNERS {
         locate(&*desktop, colour);
@@ -136,7 +151,7 @@ fn clicks_corners_and_types() {
         .point_from_image(
             500,
             700,
-            handfast_desktop::Size {
+            Size {
                 width: 1000,
                 height: 1000,
             },
@@ -162,4 +177,77 @@ fn clicks_corners_and_types() {
         .join()
         .unwrap();
     window.expect("shift up");
+}
+
+/// Waits until the test window with this title satisfies `check`.
+fn wait_for(desktop: &dyn Desktop, title: &str, check: impl Fn(&Listed) -> bool) -> Listed {
+    let deadline = Instant::now() + Duration::from_secs(4);
+    loop {
+        let windows = desktop.windows().unwrap();
+        let found = windows.into_iter().find(|window| window.title == title);
+        match found {
+            Some(window) if check(&window) => return window,
+            other if Instant::now() > deadline => panic!("{title}: last seen as {other:?}"),
+            _ => std::thread::sleep(Duration::from_millis(30)),
+        }
+    }
+}
+
+#[test]
+#[ignore = "controls the real desktop"]
+fn controls_windows() {
+    let (_turn, desktop) = connect();
+    let desktop = &*desktop;
+    let (one, two) = ("handfast test one", "handfast \"quoted\" ₹ two");
+    let first = Window::open(&["--small", one]);
+    let mut second = Window::open(&["--small", two]);
+    let first_id = wait_for(desktop, one, |_| true).id;
+    let listed = wait_for(desktop, two, |w| w.pid == Some(second.process.id()));
+
+    let started = Instant::now();
+    let count = desktop.windows().unwrap().len();
+    println!("listed {count} windows in {:?}", started.elapsed());
+
+    let control = |id: &str, action| desktop.control_window(id, action).unwrap();
+    control(&first_id, WindowAction::Focus);
+    wait_for(desktop, one, |w| w.active);
+    control(&listed.id, WindowAction::Focus);
+    wait_for(desktop, two, |w| w.active);
+    wait_for(desktop, one, |w| !w.active);
+
+    let area = Rect {
+        x: 120,
+        y: 90,
+        size: Size {
+            width: 640,
+            height: 480,
+        },
+    };
+    control(&listed.id, WindowAction::Move(area));
+    wait_for(desktop, two, |w| w.area == area);
+    control(&listed.id, WindowAction::Maximize);
+    wait_for(desktop, two, |w| w.area.size.width > 1000);
+    control(&listed.id, WindowAction::Restore);
+    wait_for(desktop, two, |w| w.area == area);
+    control(&listed.id, WindowAction::Minimize);
+    wait_for(desktop, two, |w| w.minimized);
+    control(&listed.id, WindowAction::Focus);
+    wait_for(desktop, two, |w| w.active && !w.minimized);
+
+    control(&listed.id, WindowAction::Close);
+    let deadline = Instant::now() + Duration::from_secs(4);
+    while second.process.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "the window did not close");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    assert!(
+        desktop
+            .control_window(&listed.id, WindowAction::Focus)
+            .is_err()
+    );
+    // Script code in an id must be treated as a plain, unknown id.
+    let attack = "\"; w.closeWindow(); \"";
+    assert!(desktop.control_window(attack, WindowAction::Focus).is_err());
+    wait_for(desktop, one, |_| true);
+    drop(first);
 }

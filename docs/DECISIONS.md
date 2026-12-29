@@ -86,3 +86,15 @@ Rules that follow from the spike and the portal documentation:
 ## 8. Typing waits 30 ms after a key press or click (2026-12-29)
 
 KWin sends typed text and key presses to apps through separate channels. Text sent straight after a shortcut arrived first in 12 of 12 trials. With a gap of 2 ms or more, the order was right in all 60 trials. The backend waits 30 ms to leave room for slower apps. This was measured with one Qt window, so the agent must still check the result of what it types.
+
+## 9. Window control on KDE runs short KWin scripts (2026-12-29)
+
+Wayland does not let an app manage other apps' windows, and portals do not cover it. KWin's scripting interface does. Each request loads a small script, KWin answers over D-Bus, and the script is removed.
+
+- Answers count only when they come from KWin's own bus name and carry the current request's name.
+- Values from outside, such as window ids, are quoted as JSON before they go into a script.
+- Other desktops report that window control is missing.
+
+## 10. Each portal session has its own D-Bus connection (2026-12-29)
+
+`RemoteDesktop::new` in `ashpd` 0.14.3 keeps one connection for the whole process, tied to the async runtime that created it. A second session in the same process then hung forever. The backend passes its own connection instead.

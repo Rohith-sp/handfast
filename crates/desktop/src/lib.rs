@@ -57,6 +57,33 @@ pub enum Button {
     Middle,
 }
 
+/// An open window of an app.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Window {
+    /// Stays the same for as long as the window is open.
+    pub id: String,
+    pub title: String,
+    /// The app's desktop name, such as `org.kde.dolphin`.
+    pub app: String,
+    pub pid: Option<u32>,
+    pub area: Rect,
+    pub active: bool,
+    pub minimized: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WindowAction {
+    Focus,
+    Minimize,
+    Maximize,
+    /// Undoes minimizing and maximizing.
+    Restore,
+    /// Moves and resizes the window. It ends up restored.
+    Move(Rect),
+    /// Asks the app to close the window. The app may ask about unsaved work.
+    Close,
+}
+
 /// Screen and input access. All methods may be called from any thread, so a
 /// stop request can call [`Desktop::release_all`] while another thread works.
 pub trait Desktop: Send + Sync {
@@ -75,6 +102,13 @@ pub trait Desktop: Send + Sync {
 
     /// Releases every key and button that handfast is holding.
     fn release_all(&self) -> Result<()>;
+
+    /// Open windows from front to back.
+    fn windows(&self) -> Result<Vec<Window>>;
+
+    /// Asks the desktop to change a window. Apps can take a moment to respond
+    /// or can refuse, so check the outcome with [`Desktop::windows`].
+    fn control_window(&self, id: &str, action: WindowAction) -> Result<()>;
 
     fn click(&self, button: Button) -> Result<()> {
         self.button(button, true)?;

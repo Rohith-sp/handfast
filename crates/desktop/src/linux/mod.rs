@@ -1,5 +1,6 @@
 mod capture;
 mod input;
+mod kwin;
 mod portal;
 
 use crate::{Desktop, Error, Result};

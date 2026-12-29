@@ -1,7 +1,9 @@
 //! One desktop portal session that carries both screen images and input.
 
-use super::{capture::Capture, input::Input, system};
-use crate::{Button, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size};
+use super::{capture::Capture, input::Input, kwin::Kwin, system};
+use crate::{
+    Button, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window, WindowAction,
+};
 use ashpd::desktop::{
     PersistMode, ResponseError, Session,
     remote_desktop::{DeviceType, RemoteDesktop, SelectDevicesOptions},
@@ -24,6 +26,7 @@ pub struct Portal {
     screens: Vec<Screen>,
     capture: Capture,
     input: Arc<Input>,
+    kwin: Option<Kwin>,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -32,6 +35,7 @@ struct Opened {
     screens: Vec<Screen>,
     capture: Capture,
     input: Arc<Input>,
+    kwin: Option<Kwin>,
 }
 
 impl Portal {
@@ -58,9 +62,18 @@ impl Portal {
             screens: opened.screens,
             capture: opened.capture,
             input: opened.input,
+            kwin: opened.kwin,
             stop: Some(stop),
             thread: Some(thread),
         })
+    }
+}
+
+impl Portal {
+    fn window_control(&self) -> Result<&Kwin> {
+        self.kwin
+            .as_ref()
+            .ok_or(Error::Missing("window control, which needs KDE on Wayland"))
     }
 }
 
@@ -100,6 +113,12 @@ impl Desktop for Portal {
     }
     fn release_all(&self) -> Result<()> {
         self.input.release_all()
+    }
+    fn windows(&self) -> Result<Vec<Window>> {
+        self.window_control()?.windows()
+    }
+    fn control_window(&self, id: &str, action: WindowAction) -> Result<()> {
+        self.window_control()?.control(id, action)
     }
 }
 
@@ -142,8 +161,15 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
         ashpd::Error::Response(ResponseError::Cancelled) => Error::PermissionDenied,
         error => system("the desktop portal failed", error),
     };
-    let remote = RemoteDesktop::new().await.map_err(portal)?;
-    let screencast = Screencast::new().await.map_err(portal)?;
+    // `RemoteDesktop::new` would share one connection for the whole process,
+    // tied to the runtime of the first session. A later session would hang.
+    let bus = zbus::Connection::session()
+        .await
+        .map_err(|error| system("could not reach the session bus", error))?;
+    let remote = RemoteDesktop::with_connection(bus.clone())
+        .await
+        .map_err(portal)?;
+    let screencast = Screencast::with_connection(bus).await.map_err(portal)?;
     let session = remote
         .create_session(Default::default())
         .await
@@ -236,10 +262,18 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
     tokio::time::timeout(Duration::from_secs(5), devices)
         .await
         .map_err(|_| Error::Missing("a pointer and keyboard"))??;
+    let kde = std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|names| names.split(':').any(|name| name == "KDE"));
+    let kwin = if kde {
+        Some(Kwin::connect().await?)
+    } else {
+        None
+    };
     let opened = Opened {
         screens,
         capture,
         input,
+        kwin,
     };
     Ok((opened, session, events))
 }

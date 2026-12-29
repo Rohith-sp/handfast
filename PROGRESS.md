@@ -18,9 +18,11 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Written: the `Desktop` interface, coordinate mapping, and the Wayland portal backend with capture, pointer, scrolling, keys, text and release of held keys.
 - Unit tests pass for coordinate mapping, key codes and held-key tracking.
 - The live test passed twice on 2026-12-29 at scale 1: a click in each screen corner, scrolling, Unicode text, a shortcut, and releasing a held key from another thread. Both runs reused the saved permission without a dialog and opened in under 40 ms.
+- Window control on KDE passes its live test: list, focus, move, resize, maximize, restore, minimize, close. Listing takes about 10 ms.
+- Closing a session and opening another in the same process works. Both live tests run in one process to cover it.
 - CI passes on Linux, Windows and macOS. Windows and macOS have no backend yet, so CI only covers the shared code there.
 - Untested: other display scales, several monitors, permission after a reboot, GNOME.
-- Not built yet: windows, accessibility, lock screen detection, X11, Windows and macOS backends.
+- Not built yet: accessibility, window control outside KDE, lock screen detection, X11, Windows and macOS backends.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
-Next step: list, focus, move and close windows on KDE. Then accessibility through AT-SPI, then lock screen detection.
+Next step: accessibility through AT-SPI: read the controls of a window and invoke their actions. Then lock screen detection, then the X11, Windows and macOS backends.
