@@ -23,7 +23,7 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Text typed right after a shortcut in a newly focused window could arrive first. Fixed by a longer wait, see decision 8.
 - Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. Not tested yet: a real lock and unlock, including whether the portal session survives it.
 - The X11 backend passes all five live tests in a virtual X server with Openbox. Untested: a real X11 desktop, several monitors, other window managers, a second keyboard layout.
-- Wayland dropped text longer than 254 bytes. The fix has a unit test, but the live test `types_many_different_characters` has not passed on Wayland yet. It failed there before the fix.
+- Wayland dropped text longer than 254 bytes. Fixed, and all five live tests passed on Wayland on 2026-12-29 after the fix.
 - `stops_at_the_lock_screen` failed twice in the last Wayland runs: once before the test waited for its window to be drawn, and once when the owner was typing. It passed the three runs after that.
 - Run live tests on the real screen only after the owner says yes, and not while they are using the computer. Their typing goes into the test window.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
@@ -33,4 +33,6 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
-Next step: with the owner's go-ahead, run the live tests once on Wayland, test a real lock and unlock, and test permission after a reboot, which the Phase 1 exit test needs. Then the Windows and macOS backends.
+Later phases: the owner wants the whole system to work by voice, see decision 16.
+
+Next step: with the owner's go-ahead, test a real lock and unlock, and test permission after a reboot, which the Phase 1 exit test needs. Then the Windows and macOS backends.
