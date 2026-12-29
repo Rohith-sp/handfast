@@ -8,11 +8,16 @@ use reis::{
 };
 use std::{
     sync::{Mutex, MutexGuard, PoisonError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 /// The protocol counts one wheel step as 120 units.
 const WHEEL_STEP: i32 = 120;
+
+/// Apps receive text and key presses through separate channels, and text sent
+/// right after a key press can arrive first. 2 ms was enough in tests on KDE.
+/// The rest is margin for slow apps.
+const TEXT_DELAY: Duration = Duration::from_millis(30);
 
 pub struct Input {
     connection: Connection,
@@ -30,6 +35,7 @@ struct State {
     /// Evdev codes in the order they were pressed.
     keys: Vec<u32>,
     buttons: Vec<u32>,
+    last_press: Option<Instant>,
 }
 
 impl Input {
@@ -126,6 +132,7 @@ impl Input {
         let device = state.device(&state.pointer, "a pointer")?.clone();
         let buttons = interface::<ei::Button>(&device, "mouse buttons")?;
         track(&mut state.buttons, code, pressed);
+        state.last_press = Some(Instant::now());
         buttons.button(code, button_state(pressed));
         self.send(&device)
     }
@@ -146,11 +153,17 @@ impl Input {
         let device = state.device(&state.keyboard, "a keyboard")?.clone();
         let keyboard = interface::<ei::Keyboard>(&device, "a keyboard")?;
         track(&mut state.keys, code, pressed);
+        state.last_press = Some(Instant::now());
         keyboard.key(code, key_state(pressed));
         self.send(&device)
     }
 
     pub fn type_text(&self, text: &str) -> Result<()> {
+        // Sleep without the lock, so a stop request is never held up.
+        let last_press = self.state().last_press;
+        if let Some(wait) = last_press.and_then(|at| TEXT_DELAY.checked_sub(at.elapsed())) {
+            std::thread::sleep(wait);
+        }
         let state = self.state();
         let device = state.device(&state.text, "text input")?;
         interface::<ei::Text>(device, "text input")?.utf8(text);
@@ -159,6 +172,9 @@ impl Input {
 
     pub fn release_all(&self) -> Result<()> {
         let mut state = self.state();
+        if !state.keys.is_empty() || !state.buttons.is_empty() {
+            state.last_press = Some(Instant::now());
+        }
         let keys = std::mem::take(&mut state.keys);
         let buttons = std::mem::take(&mut state.buttons);
         // A closed session or a paused device has already released everything.

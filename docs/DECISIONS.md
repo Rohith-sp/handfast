@@ -82,3 +82,7 @@ Rules that follow from the spike and the portal documentation:
 - Phase 1: Wayland portals, tested on KDE.
 - After the Phase 1 exit test passes: X11, Windows and macOS behind the same interface.
 - Shared crates must not depend on Linux-only libraries. The keyring needs a cross-platform choice in place of `oo7`.
+
+## 8. Typing waits 30 ms after a key press or click (2026-12-29)
+
+KWin sends typed text and key presses to apps through separate channels. Text sent straight after a shortcut arrived first in 12 of 12 trials. With a gap of 2 ms or more, the order was right in all 60 trials. The backend waits 30 ms to leave room for slower apps. This was measured with one Qt window, so the agent must still check the result of what it types.
