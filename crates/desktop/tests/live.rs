@@ -393,6 +393,17 @@ fn stops_at_the_lock_screen() {
 
     drop(pretend);
     wait(false);
+    // Locking during the wait before typing must stop the text as well.
+    desktop.key(Key::Shift, true).unwrap();
+    let typing = std::thread::scope(|scope| {
+        let typing = scope.spawn(|| desktop.type_text("late"));
+        PretendLocked::set(true);
+        typing.join().unwrap()
+    });
+    let pretend = PretendLocked;
+    blocked(typing);
+    drop(pretend);
+    wait(false);
     desktop.type_text("yes").unwrap();
     window.expect("text yes");
 }

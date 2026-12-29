@@ -23,10 +23,10 @@ Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 - Text typed right after a shortcut in a newly focused window could arrive first. Fixed by a longer wait, see decision 8.
 - Lock screen detection passes its live test, which sets the login service's locked flag without locking the screen. Not tested yet: a real lock and unlock, including whether the portal session survives it.
 - Closing a session and opening another in the same process works. All live tests run in one process to cover it.
-- CI passed on Linux, Windows and macOS before accessibility was added. It has not run on that change yet. Windows and macOS have no backend yet, so CI only covers the shared code there.
+- CI passes on Linux, Windows and macOS, last checked with accessibility and before lock screen detection. Windows and macOS have no backend yet, so CI only covers the shared code there.
 - Untested: other display scales, several monitors, permission after a reboot, GNOME. For accessibility also Firefox, Chromium, Electron, GTK and Flatpak apps, and telling apart two real windows of one app.
 - Not built yet: window control outside KDE, X11, Windows and macOS backends.
 - The future daemon must close the session when it receives SIGTERM. Otherwise accessibility stays on, see decision 12.
 - Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
 
-Next step: test a real lock and unlock with the owner present. Then the X11, Windows and macOS backends.
+Next step: with the owner present, test a real lock and unlock, and permission after a reboot, which the Phase 1 exit test needs. Then the X11, Windows and macOS backends.

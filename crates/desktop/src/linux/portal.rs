@@ -86,8 +86,8 @@ impl Portal {
 }
 
 impl Portal {
-    /// Keeps input out of the lock screen's password box, and keeps the
-    /// contents of windows hidden behind it.
+    /// Keeps the contents of windows hidden behind the lock screen. `Input`
+    /// makes its own check.
     fn unlocked(&self) -> Result<()> {
         match &self.locked {
             Some(locked) if locked.load(Ordering::SeqCst) => Err(Error::Locked),
@@ -128,23 +128,18 @@ impl Desktop for Portal {
         self.capture.frame(screen, after, timeout)
     }
     fn move_pointer(&self, to: Point) -> Result<()> {
-        self.unlocked()?;
         self.input.move_pointer(to)
     }
     fn button(&self, button: Button, pressed: bool) -> Result<()> {
-        self.unlocked()?;
         self.input.button(button, pressed)
     }
     fn scroll(&self, right: i32, down: i32) -> Result<()> {
-        self.unlocked()?;
         self.input.scroll(right, down)
     }
     fn key(&self, key: Key, pressed: bool) -> Result<()> {
-        self.unlocked()?;
         self.input.key(key, pressed)
     }
     fn type_text(&self, text: &str) -> Result<()> {
-        self.unlocked()?;
         self.input.type_text(text)
     }
     fn release_all(&self) -> Result<()> {
@@ -164,7 +159,10 @@ impl Desktop for Portal {
         let window = open.swap_remove(index.ok_or(Error::Missing("that window"))?);
         open.retain(|other| other.pid == window.pid);
         let others = open.into_iter().map(|other| other.title).collect();
-        self.accessibility.controls(window, others)
+        let controls = self.accessibility.controls(window, others)?;
+        // Reading takes a while, so the screen may have been locked meanwhile.
+        self.unlocked()?;
+        Ok(controls)
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
         self.unlocked()?;
@@ -180,14 +178,14 @@ async fn serve(
     mut stopped: oneshot::Receiver<()>,
 ) {
     let mut lock = LockWatch::start().await.ok();
-    let (mut ready, session, mut events) = match connect(&token).await {
+    let locked = lock.as_ref().map(LockWatch::state);
+    let (ready, session, mut events) = match connect(&token, locked).await {
         Ok(parts) => parts,
         Err(error) => {
             let _ = opened.send(Err(error));
             return;
         }
     };
-    ready.locked = lock.as_ref().map(LockWatch::state);
     let input = ready.input.clone();
     let accessibility = ready.accessibility.clone();
     let closed = session.receive_closed().await;
@@ -220,7 +218,10 @@ async fn serve(
     let _ = session.close().await;
 }
 
-async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConvertEventStream)> {
+async fn connect(
+    token: &Path,
+    locked: Option<Arc<AtomicBool>>,
+) -> Result<(Opened, Session<RemoteDesktop>, EiConvertEventStream)> {
     let portal = |error| match error {
         ashpd::Error::Response(ResponseError::Cancelled) => Error::PermissionDenied,
         error => system("the desktop portal failed", error),
@@ -315,7 +316,7 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
         .handshake_tokio("handfast", ei::handshake::ContextType::Sender)
         .await
         .map_err(|e| input_error(&e))?;
-    let input = Arc::new(Input::new(connection));
+    let input = Arc::new(Input::new(connection, locked.clone()));
     let devices = async {
         while !input.ready() {
             let event = events.next().await.ok_or(Error::SessionClosed)?;
@@ -339,7 +340,7 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
         input,
         kwin,
         accessibility: Accessibility::new(),
-        locked: None,
+        locked,
     };
     Ok((opened, session, events))
 }

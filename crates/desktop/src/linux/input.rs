@@ -7,7 +7,10 @@ use reis::{
     event::{Connection, Device, DeviceCapability, EiEvent},
 };
 use std::{
-    sync::{Mutex, MutexGuard, PoisonError},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -20,6 +23,8 @@ const WHEEL_STEP: i32 = 120;
 const TEXT_DELAY: Duration = Duration::from_millis(120);
 
 pub struct Input {
+    /// Whether the screen is locked, if the system reports it.
+    locked: Option<Arc<AtomicBool>>,
     connection: Connection,
     started: Instant,
     state: Mutex<State>,
@@ -39,8 +44,9 @@ struct State {
 }
 
 impl Input {
-    pub fn new(connection: Connection) -> Self {
+    pub fn new(connection: Connection, locked: Option<Arc<AtomicBool>>) -> Self {
         Self {
+            locked,
             connection,
             started: Instant::now(),
             state: Mutex::default(),
@@ -100,8 +106,19 @@ impl Input {
         };
     }
 
-    pub fn move_pointer(&self, to: Point) -> Result<()> {
+    /// The state, for sending input. Input must not reach the lock screen's
+    /// password box. The flag is set before `release_all` runs, and it is read
+    /// here while holding the state, so no key can be pressed after that.
+    fn unlocked(&self) -> Result<MutexGuard<'_, State>> {
         let state = self.state();
+        match &self.locked {
+            Some(locked) if locked.load(Ordering::SeqCst) => Err(Error::Locked),
+            _ => Ok(state),
+        }
+    }
+
+    pub fn move_pointer(&self, to: Point) -> Result<()> {
+        let state = self.unlocked()?;
         let device = state.device(&state.pointer, "a pointer")?;
         let on_screen = device.regions().iter().any(|region| {
             Rect {
@@ -128,7 +145,7 @@ impl Input {
             Button::Right => 0x111,
             Button::Middle => 0x112,
         };
-        let mut state = self.state();
+        let mut state = self.unlocked()?;
         let device = state.device(&state.pointer, "a pointer")?.clone();
         let buttons = interface::<ei::Button>(&device, "mouse buttons")?;
         track(&mut state.buttons, code, pressed);
@@ -138,7 +155,7 @@ impl Input {
     }
 
     pub fn scroll(&self, right: i32, down: i32) -> Result<()> {
-        let state = self.state();
+        let state = self.unlocked()?;
         let device = state.device(&state.pointer, "a pointer")?;
         interface::<ei::Scroll>(device, "scrolling")?.scroll_discrete(
             right.saturating_mul(WHEEL_STEP),
@@ -149,7 +166,7 @@ impl Input {
 
     pub fn key(&self, key: Key, pressed: bool) -> Result<()> {
         let code = key_code(key).ok_or(Error::UnknownKey(key))?;
-        let mut state = self.state();
+        let mut state = self.unlocked()?;
         let device = state.device(&state.keyboard, "a keyboard")?.clone();
         let keyboard = interface::<ei::Keyboard>(&device, "a keyboard")?;
         track(&mut state.keys, code, pressed);
@@ -160,11 +177,11 @@ impl Input {
 
     pub fn type_text(&self, text: &str) -> Result<()> {
         // Sleep without the lock, so a stop request is never held up.
-        let last_press = self.state().last_press;
+        let last_press = self.unlocked()?.last_press;
         if let Some(wait) = last_press.and_then(|at| TEXT_DELAY.checked_sub(at.elapsed())) {
             std::thread::sleep(wait);
         }
-        let state = self.state();
+        let state = self.unlocked()?;
         let device = state.device(&state.text, "text input")?;
         interface::<ei::Text>(device, "text input")?.utf8(text);
         self.send(device)
