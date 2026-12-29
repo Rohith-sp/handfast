@@ -11,8 +11,14 @@ The full build brief is kept by the owner outside this repository.
 - Untested: deployed relay, real phone, multiple monitors, fractional scaling, GNOME, X11, Windows, macOS.
 - The throwaway spike code is in the owner's `../spikes` folder, outside this repository.
 
-## Phase 1: Desktop crate (not started)
+## Phase 1: Desktop crate (in progress)
 
-Before building: `sudo dnf install pipewire-devel clang-devel`.
+Build packages on Fedora: `sudo dnf install pipewire-devel clang-devel`.
 
-Next step: create the Cargo workspace with `crates/desktop`. Define the desktop interface and the pixel-to-input coordinate mapping with tests, then add the portal backend. Set up CI for Linux, Windows and macOS at the same time.
+- Written: the `Desktop` interface, coordinate mapping, and the Wayland portal backend with capture, pointer, scrolling, keys, text and release of held keys.
+- Unit tests pass for coordinate mapping, key codes and held-key tracking.
+- Not run yet: the live test, which clicks a target in each corner and types text. It needs the owner to approve the permission dialog: `cargo test -p handfast-desktop --test live -- --ignored --nocapture`.
+- Not built yet: windows, accessibility, lock screen detection, X11, Windows and macOS backends.
+- Shortcuts use key positions from a US keyboard. Other layouts need the desktop's keymap.
+
+Next step: run the live test twice, the second time to confirm that no dialog appears.

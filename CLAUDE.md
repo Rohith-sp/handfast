@@ -8,3 +8,12 @@ An open-source desktop agent that works with any model and can be controlled fro
 - Never commit secrets. Mark untested things as untested.
 - Do not add co-author or "generated with" lines to commits or pull requests.
 - Port 8787, the default for `wrangler dev`, is used by another program on the development machine. Pass `--port`.
+
+## Commands
+
+- `cargo fmt --all`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace` must pass before each commit.
+- `cargo test -p handfast-desktop --test live -- --ignored --nocapture` takes over the real screen for a few seconds. Warn the owner first.
+
+## Layout
+
+- `crates/desktop`: the `Desktop` interface, and one backend per system. `src/linux` is the Wayland portal backend.

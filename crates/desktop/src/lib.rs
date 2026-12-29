@@ -1,0 +1,103 @@
+//! Screen capture and input behind one interface for every desktop system.
+
+mod geometry;
+mod key;
+#[cfg(target_os = "linux")]
+mod linux;
+
+pub use geometry::{Point, Rect, Size};
+pub use key::Key;
+use std::{path::Path, sync::Arc, time::Duration};
+
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("this desktop is not supported yet: {0}")]
+    Unsupported(String),
+    #[error("permission to view and control the screen was not granted")]
+    PermissionDenied,
+    #[error("the desktop session ended, so screen and input access must be requested again")]
+    SessionClosed,
+    #[error("the desktop did not offer {0}")]
+    Missing(&'static str),
+    #[error("{0} is outside every shared screen")]
+    OffScreen(String),
+    #[error("no screen image arrived in time")]
+    NoFrame,
+    #[error("there is no key for {0:?}")]
+    UnknownKey(Key),
+    #[error("{context}: {message}")]
+    System {
+        context: &'static str,
+        message: String,
+    },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+/// One screen that handfast may see and control.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Screen {
+    pub name: String,
+    pub area: Rect,
+}
+
+/// An image of one screen: RGBA, four bytes per pixel, no padding.
+#[derive(Clone)]
+pub struct Frame {
+    pub size: Size,
+    pub rgba: Vec<u8>,
+    /// Increases each time the screen content changes.
+    pub sequence: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Button {
+    Left,
+    Right,
+    Middle,
+}
+
+/// Screen and input access. All methods may be called from any thread, so a
+/// stop request can call [`Desktop::release_all`] while another thread works.
+pub trait Desktop: Send + Sync {
+    fn screens(&self) -> &[Screen];
+
+    /// The newest image of `screens()[screen]`. With `after`, waits up to
+    /// `timeout` for a frame with a higher sequence number.
+    fn frame(&self, screen: usize, after: Option<u64>, timeout: Duration) -> Result<Frame>;
+
+    fn move_pointer(&self, to: Point) -> Result<()>;
+    fn button(&self, button: Button, pressed: bool) -> Result<()>;
+    /// Scrolls by wheel steps. Positive values go right and down.
+    fn scroll(&self, right: i32, down: i32) -> Result<()>;
+    fn key(&self, key: Key, pressed: bool) -> Result<()>;
+    fn type_text(&self, text: &str) -> Result<()>;
+
+    /// Releases every key and button that handfast is holding.
+    fn release_all(&self) -> Result<()>;
+
+    fn click(&self, button: Button) -> Result<()> {
+        self.button(button, true)?;
+        self.button(button, false)
+    }
+
+    /// Presses `keys` in order, then releases them in reverse.
+    fn shortcut(&self, keys: &[Key]) -> Result<()> {
+        let pressed = keys.iter().try_for_each(|key| self.key(*key, true));
+        let released = self.release_all();
+        pressed.and(released)
+    }
+}
+
+/// Asks the system for screen and input access. The first call may show a
+/// permission dialog and waits for the answer, so do not call it from an async
+/// task. `state_dir` stores the grant so later calls need no dialog.
+pub fn open(state_dir: &Path) -> Result<Arc<dyn Desktop>> {
+    #[cfg(target_os = "linux")]
+    return linux::open(state_dir);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = state_dir;
+        Err(Error::Unsupported(std::env::consts::OS.into()))
+    }
+}
