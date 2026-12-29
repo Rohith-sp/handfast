@@ -199,17 +199,21 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 
 - Tools take a `Permit`, and only `crates/policy` can create one. A permit is for one action and is used up by it. Approvals run out after five minutes, and everything is checked again when the user says yes.
 - Risks that the model reports can only make a decision stricter.
-- A list of bad shell commands can never be complete. Only commands that the parser fully understands, and that are known to read or to make a small change, run by themselves in Auto mode. Substitutions, variables, interpreters, `cd` and anything else unclear ask in every mode, also in Full.
+- A list of bad shell commands can never be complete. Only commands that the parser fully understands, and that are known to read or to make a small change, run by themselves in Auto mode. Substitutions, variables, interpreters, `cd`, patterns such as `*.txt` and anything else unclear ask in every mode, also in Full. `git status` asks in Auto, because the settings of a repository can name programs that it runs.
 - In Full mode, unknown programs with plain arguments run without asking, as the brief wants. Such a program can still do harm, for example a build script, so Full is not a sandbox.
 - Every Windows shell command asks for now, because the parser only knows `sh`.
 - Keys, password stores, browser profiles and handfast's own files are off limits, and approval does not change that for the file tools. For shell commands it only covers paths that the command names.
+- Everything in hidden folders below the user's folder, and in `Library` and `AppData`, counts as private: reading there asks because of keys, and writing asks because programs start from there. No list could name every such file.
+- Moving, trashing and deleting a link means the link, not its target.
 - Every decision is in the audit log before anything happens. If the log cannot be written, nothing is done. Known secrets and common key formats are hidden in it, but no pattern finds every secret.
 
 ## 21. The task loop (2026-12-29)
 
+- A task ends as done only if something was changed. If the model answers and nothing was changed, the result is an answer, whatever it claims.
+- When the user says no, the same action is not asked again in this task.
 - Models are reached through `genai` 0.7, which covers every provider in the brief and other services that speak the OpenAI protocol. `rig` was the other candidate, but it brings an agent framework of its own.
 - An answer without a tool call ends the task. If the last change was not followed by a result that shows the current state, handfast asks the model to check twice, and then reports the task as unchecked. This only proves that the model looked, not that it judged correctly.
-- After two failures in a row the model is told to try another way. An action that failed twice is not done a third time in the same form, and eight failures in a row end the task.
+- After two failures in a row the model is told to try another way. An action that failed twice is not done a third time in the same form until something else was changed, and eight failures in a row end the task.
 - A task asks the user to go on after a number of steps, and when its estimated cost reaches the limit. If the provider does not report how much was used, it asks after every answer.
 - Dropping the work stops it. A command runs in its own process group, or job object on Windows, and everything in it ends with the command. A program that starts its own session gets away on Linux and macOS.
 - Commands do not get environment variables with names like KEY, TOKEN or PASSWORD.

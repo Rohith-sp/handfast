@@ -169,6 +169,16 @@ mod tests {
         assert!(!is_secret(OsStr::new("PATH")));
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn commands_report_their_end() {
+        let folder = std::env::temp_dir();
+        let long = Duration::from_secs(30);
+        assert_eq!(run("echo a", &folder, long).await, Ok("a".into()));
+        let failed = run("echo a; exit 3", &folder, long).await.unwrap_err();
+        assert!(failed.starts_with("a") && failed.contains('3'), "{failed}");
+    }
+
     #[cfg(unix)]
     #[tokio::test]
     async fn commands_report_their_end() {

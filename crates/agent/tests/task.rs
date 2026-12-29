@@ -22,6 +22,8 @@ use tokio_util::sync::CancellationToken;
 enum Step {
     Say(&'static str),
     Call(&'static str, Value),
+    /// Several calls in one answer.
+    Calls(Vec<(&'static str, Value)>),
     Error(u16),
     Hang,
 }
@@ -117,11 +119,15 @@ impl Setup {
         let messages = requests.last().unwrap()["messages"].as_array().unwrap();
         messages.last().unwrap()["content"].as_str().unwrap().into()
     }
-    /// Stops the task shortly after it began, and returns how long that took.
-    async fn stop_time(&self) -> Duration {
+    /// Stops the task once `ready`, and returns how long that took.
+    async fn stop_time(&self, ready: impl Fn(&Self) -> bool) -> Duration {
         let stop = CancellationToken::new();
         let stopping = async {
-            tokio::time::sleep(Duration::from_millis(700)).await;
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while !ready(self) {
+                assert!(Instant::now() < deadline, "it did not begin");
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
             stop.cancel();
             Instant::now()
         };
@@ -156,6 +162,7 @@ async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> String {
                     break body;
                 }
             };
+            check_replies(&body);
             let number = {
                 let mut requests = requests.lock().unwrap();
                 requests.push(body);
@@ -172,14 +179,8 @@ async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> String {
                 }
                 Step::Error(status) => (status, json!({})),
                 Step::Say(text) => (200, json!({ "role": "assistant", "content": text })),
-                Step::Call(name, arguments) => (
-                    200,
-                    json!({ "role": "assistant", "content": null, "tool_calls": [{
-                        "id": format!("call_{number}"),
-                        "type": "function",
-                        "function": { "name": name, "arguments": arguments.to_string() },
-                    }] }),
-                ),
+                Step::Call(name, arguments) => (200, calls(number, &[(name, arguments)])),
+                Step::Calls(all) => (200, calls(number, &all)),
             };
             let body = json!({
                 "id": "x",
@@ -200,7 +201,38 @@ async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> String {
     url
 }
 
-#[cfg(unix)]
+fn calls(number: usize, calls: &[(&str, Value)]) -> Value {
+    let calls: Vec<Value> = calls
+        .iter()
+        .enumerate()
+        .map(|(index, (name, arguments))| {
+            json!({
+                "id": format!("call_{number}_{index}"),
+                "type": "function",
+                "function": { "name": name, "arguments": arguments.to_string() },
+            })
+        })
+        .collect();
+    json!({ "role": "assistant", "content": null, "tool_calls": calls })
+}
+
+/// Real services refuse a request if a call has no reply.
+fn check_replies(request: &Value) {
+    let messages = request["messages"].as_array().unwrap();
+    let mut open: Vec<&Value> = Vec::new();
+    for message in messages {
+        if message["role"] == "tool" {
+            let id = &message["tool_call_id"];
+            open.remove(open.iter().position(|one| *one == id).unwrap());
+        } else {
+            assert!(open.is_empty(), "no reply to {open:?}");
+        }
+        let calls = message["tool_calls"].as_array();
+        open.extend(calls.into_iter().flatten().map(|call| &call["id"]));
+    }
+    assert!(open.is_empty(), "no reply to {open:?}");
+}
+
 fn command(command: &str) -> Step {
     Step::Call("run_command", json!({ "command": command }))
 }
@@ -269,7 +301,7 @@ async fn own_files_and_bad_calls_are_refused() {
         (Step::Call("format_disk", json!({})), "not valid"),
     ] {
         let setup = setup(Mode::Full, Some(true), vec![call, Step::Say("ok")]).await;
-        assert_eq!(setup.run().await, Outcome::Done("ok".into()));
+        assert_eq!(setup.run().await, Outcome::Answered("ok".into()));
         assert!(setup.told().contains(answer), "{}", setup.told());
         assert!(setup.user.asked.lock().unwrap().is_empty());
     }
@@ -334,31 +366,44 @@ async fn errors_do_not_show_the_key() {
 async fn stopping_is_fast() {
     let limit = Duration::from_millis(500);
     let hanging = setup(Mode::Auto, None, vec![Step::Hang]).await;
-    assert!(hanging.stop_time().await < limit);
+    assert!(
+        hanging
+            .stop_time(|s| s.requests.lock().unwrap().len() == 1)
+            .await
+            < limit
+    );
     let waiting = setup(
         Mode::Auto,
         None,
         vec![Step::Call("delete", json!({ "path": "x" }))],
     )
     .await;
-    assert!(waiting.stop_time().await < limit);
+    assert!(
+        waiting
+            .stop_time(|s| s.user.asked.lock().unwrap().len() == 1)
+            .await
+            < limit
+    );
     assert_eq!(waiting.user.asked.lock().unwrap().len(), 1);
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn stopping_ends_everything_a_command_started() {
     // The inner shell would write the file if it went on.
-    let script = "sh -c 'echo $$ > started; sleep 2; echo x > late' & wait";
+    let script = if cfg!(windows) {
+        "cmd /c 'echo x > started & ping -n 4 127.0.0.1 > nul & echo x > late'"
+    } else {
+        "sh -c 'echo x > started; sleep 2; echo x > late' & wait"
+    };
     let setup = setup(Mode::Full, Some(true), vec![command(script)]).await;
-    assert!(setup.stop_time().await < Duration::from_millis(500));
-    let work = setup.home.join("work");
-    assert!(work.join("started").exists());
-    tokio::time::sleep(Duration::from_millis(2300)).await;
-    assert!(!work.join("late").exists());
+    let time = setup
+        .stop_time(|s| s.home.join("work/started").exists())
+        .await;
+    assert!(time < Duration::from_millis(500), "{time:?}");
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    assert!(!setup.home.join("work/late").exists());
 }
 
-#[cfg(unix)]
 #[tokio::test]
 async fn the_output_of_a_command_counts_as_a_check() {
     let setup = setup(
@@ -370,4 +415,74 @@ async fn the_output_of_a_command_counts_as_a_check() {
     assert_eq!(setup.run().await, Outcome::Done("Done.".into()));
     assert_eq!(setup.told(), "hi");
     assert_eq!(setup.user.asked.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_command_can_be_tried_again_after_a_change() {
+    let test = || command("cat result.txt; exit $(cat code.txt)");
+    let write =
+        |code: &str| Step::Call("write_file", json!({ "path": "code.txt", "content": code }));
+    let setup = setup(
+        Mode::Full,
+        Some(true),
+        vec![
+            Step::Call(
+                "write_file",
+                json!({ "path": "result.txt", "content": "ran" }),
+            ),
+            write("1"),
+            test(),
+            write("2"),
+            test(),
+            write("3"),
+            test(),
+            write("0"),
+            test(),
+            Step::Say("Fixed."),
+        ],
+    )
+    .await;
+    assert_eq!(setup.run().await, Outcome::Done("Fixed.".into()));
+    assert_eq!(setup.told(), "ran");
+}
+
+#[tokio::test]
+async fn a_no_is_final() {
+    let delete = || Step::Call("delete", json!({ "path": "x" }));
+    let edit = json!({ "path": "x", "old": "a", "new": "b" });
+    let setup = setup(
+        Mode::Ask,
+        Some(false),
+        vec![
+            delete(),
+            Step::Call("edit_file", edit),
+            delete(),
+            Step::Say("Done!"),
+        ],
+    )
+    .await;
+    std::fs::write(setup.home.join("work/x"), "a").unwrap();
+    // Nothing was changed, whatever the model says.
+    assert_eq!(setup.run().await, Outcome::Answered("Done!".into()));
+    assert_eq!(setup.told(), "The user already said no to this.");
+    assert_eq!(setup.user.asked.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn several_calls_in_one_answer_all_get_replies() {
+    let setup = setup(
+        Mode::Auto,
+        None,
+        vec![
+            Step::Calls(vec![
+                ("write_file", json!({ "path": "a", "content": "1" })),
+                ("read", json!({ "path": "missing" })),
+                ("read", json!({ "path": "a" })),
+            ]),
+            Step::Say("Done."),
+        ],
+    )
+    .await;
+    assert_eq!(setup.run().await, Outcome::Done("Done.".into()));
+    assert_eq!(setup.told(), "1");
 }

@@ -38,7 +38,8 @@ const SECRETS: &[&str] = &[
 ];
 
 /// Files below the user's folder that decide what runs by itself. A change
-/// there could get around these rules later.
+/// there could get around these rules later. Hidden folders always count, see
+/// [`Places::is_personal`]. They are here because of links that lead elsewhere.
 const STARTUP: &[&str] = &[
     ".bashrc",
     ".bash_profile",
@@ -116,23 +117,23 @@ impl Places {
                 (Action::ReplaceFile(path), found)
             }
             Action::MoveFile { from, to } => {
-                let (from, to) = (resolve(&from)?, resolve(&to)?);
-                // Moving something away changes both places.
-                // A file with keys stays one under another name.
+                let (from, to) = (resolve_entry(&from)?, resolve_entry(&to)?);
+                // Moving something away changes both places. A file with keys
+                // stays one under another name.
                 let found = self
-                    .taking(&from)
+                    .taking(&from)?
                     .and(self.reading(&from))
                     .and(self.writing(&to));
                 (Action::MoveFile { from, to }, found)
             }
             Action::TrashFile(path) => {
-                let path = resolve(&path)?;
-                let found = self.taking(&path);
+                let path = resolve_entry(&path)?;
+                let found = self.taking(&path)?;
                 (Action::TrashFile(path), found)
             }
             Action::DeleteFile(path) => {
-                let path = resolve(&path)?;
-                let found = self.taking(&path).with([Risk::Deletion]);
+                let path = resolve_entry(&path)?;
+                let found = self.taking(&path)?.with([Risk::Deletion]);
                 (Action::DeleteFile(path), found)
             }
         })
@@ -144,6 +145,24 @@ impl Places {
             .iter()
             .any(|secret| is_within(path, secret))
             .then(|| Assessment::blocked(format!("{} is off limits", path.display())))
+    }
+
+    /// Whether this is in one of the folders where programs keep their settings
+    /// and data. No list could name every key and startup file in there.
+    fn is_personal(&self, path: &Path) -> bool {
+        // On Windows, the folder for temporary files is in there.
+        let temporary = temporary();
+        if is_within(path, &temporary) && is_within(&temporary, &self.home) {
+            return false;
+        }
+        path.strip_prefix(&self.home)
+            .ok()
+            .and_then(|below| below.components().next())
+            .and_then(|first| first.as_os_str().to_str())
+            .is_some_and(|first| {
+                first.starts_with('.')
+                    || ["library", "appdata"].contains(&first.to_ascii_lowercase().as_str())
+            })
     }
 
     /// Whether something off limits is below this folder.
@@ -165,7 +184,7 @@ impl Places {
                 .any(|end| lower.ends_with(end));
         // Memory and environment of other programs.
         let system = path.starts_with("/proc") || path.starts_with("/etc/shadow");
-        if keys || system {
+        if keys || system || self.is_personal(path) {
             Assessment::new(Level::Read).with([Risk::Credentials])
         } else {
             Assessment::new(Level::Read)
@@ -182,7 +201,18 @@ impl Places {
         self.changing(path, level)
     }
 
-    fn taking(&self, path: &Path) -> Assessment {
+    /// For a link, `path` is the link itself. Its target counts too.
+    fn taking(&self, path: &Path) -> Result<Assessment> {
+        let target = resolve(path)?;
+        let found = self.taking_one(path);
+        Ok(if target == path {
+            found
+        } else {
+            found.and(self.taking_one(&target))
+        })
+    }
+
+    fn taking_one(&self, path: &Path) -> Assessment {
         let found = self.changing(path, Level::Low);
         if self.holds_secrets(path) {
             return found.and(Assessment::blocked(format!(
@@ -204,7 +234,10 @@ impl Places {
         let hooks = path
             .components()
             .any(|part| part.as_os_str().eq_ignore_ascii_case(".git"));
-        if hooks || self.startup.iter().any(|startup| is_within(path, startup)) {
+        if hooks
+            || self.is_personal(path)
+            || self.startup.iter().any(|startup| is_within(path, startup))
+        {
             found = found.with([Risk::Security]);
         }
         let shared = !is_within(path, &self.home) && !is_within(path, &temporary());
@@ -228,6 +261,14 @@ fn is_within(path: &Path, folder: &Path) -> bool {
         lower(path).starts_with(lower(folder))
     } else {
         path.starts_with(folder)
+    }
+}
+
+/// Like [`resolve`], but keeps the last part, so a link means the link itself.
+fn resolve_entry(path: &Path) -> Result<PathBuf> {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => Ok(resolve(parent)?.join(name)),
+        _ => resolve(path),
     }
 }
 
@@ -318,7 +359,7 @@ mod tests {
             },
         );
         assert!(found.blocked.is_some());
-        let near = assess(&places, Action::ReadFile(home.join(".sshx")));
+        let near = assess(&places, Action::ReadFile(home.join("docs/.sshx")));
         assert_eq!(near, Assessment::new(Level::Read));
     }
 
@@ -336,6 +377,44 @@ mod tests {
         assert!(env.risks.contains(&Risk::Credentials));
         let delete = assess(&places, Action::DeleteFile(home.join("docs/old.txt")));
         assert!(delete.risks.contains(&Risk::Deletion));
+    }
+
+    #[test]
+    fn hidden_folders_below_home_are_sensitive() {
+        let (_folder, places) = places();
+        let home = places.home.clone();
+        for name in [
+            ".npmrc",
+            ".docker/config.json",
+            ".bash_history",
+            "Library/x",
+        ] {
+            let found = assess(&places, Action::ReadFile(home.join(name)));
+            assert!(found.risks.contains(&Risk::Credentials), "{name}");
+        }
+        for name in [".bashrc.d/x", ".local/share/systemd/user/x", ".new"] {
+            let found = assess(&places, Action::WriteFile(home.join(name)));
+            assert!(found.risks.contains(&Risk::Security), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn taking_a_link_does_not_take_its_target() {
+        let (_folder, places) = places();
+        let link = places.home.join("docs/link");
+        std::os::unix::fs::symlink(places.home.join("docs/old.txt"), &link).unwrap();
+        for action in [Action::TrashFile, Action::DeleteFile] {
+            let (action, _) = places.assess(action(link.clone())).unwrap();
+            assert!(action.to_string().contains("docs/link"), "{action}");
+        }
+        let to = places.home.join("docs/new");
+        let moving = Action::MoveFile {
+            from: link.clone(),
+            to,
+        };
+        let (action, _) = places.assess(moving).unwrap();
+        assert!(matches!(action, Action::MoveFile { from, .. } if from == link));
     }
 
     #[cfg(unix)]

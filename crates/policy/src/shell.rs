@@ -419,6 +419,10 @@ fn simple(command: &Simple, directory: &Path, places: &Places) -> Assessment {
         }
         Some(_) => return found.and(Assessment::risk(Risk::DownloadedScript)),
     };
+    // A pattern can match a file with keys, or a link to one. `ls` only shows names.
+    if name != "ls" && arguments.iter().any(|word| word.pattern.is_some()) {
+        found = found.with([Risk::Unclear]);
+    }
     let program = program_assessment(name, arguments, directory, places);
     if program.level == Level::Other {
         // It could go through whole folders, and write to any file it is given.
@@ -564,12 +568,9 @@ fn git(arguments: &[&str]) -> Assessment {
         }
         // An option before the command can change the settings for it.
         text if text.starts_with('-') && text != "--version" => Assessment::risk(Risk::Unclear),
-        "diff" | "log" | "show" if has("--ou") || has("--ext") || has("--te") => {
-            Assessment::new(Level::Other)
-        }
-        "diff" | "log" | "show" | "status" | "ls-files" | "rev-parse" | "blame" | "--version" => {
-            Assessment::new(Level::Read)
-        }
+        "--version" => Assessment::new(Level::Read),
+        // Even `git status` runs programs that the settings of the repository
+        // name, and an unpacked archive can bring such settings.
         _ => Assessment::new(Level::Other),
     }
 }
@@ -598,18 +599,13 @@ fn mention(word: &Word, directory: &Path, places: &Places) -> Assessment {
         .iter()
         .map(|path| places.reading(path))
         .fold(Assessment::new(Level::Read), Assessment::and);
-    if let Some(start) = word.pattern {
-        // The pattern could stand for a folder that is off limits.
-        if word.text.contains("..")
+    // The pattern could stand for something that is off limits.
+    if word.pattern.is_some()
+        && (word.text.contains("..")
             || paths.is_empty()
-            || paths.iter().any(|path| places.holds_secrets(path))
-        {
-            found = found.with([Risk::Unclear]);
-        }
-        // A file whose name begins with `-` would become an option.
-        if start == 0 || word.text.starts_with('-') {
-            found = found.and(Assessment::new(Level::Other));
-        }
+            || paths.iter().any(|path| places.holds_secrets(path)))
+    {
+        found = found.with([Risk::Unclear]);
     }
     found
 }
@@ -673,8 +669,7 @@ mod tests {
                 "cat a.txt | head -n 5",
                 "grep -n 'a|b; rm $x' a.txt 2>/dev/null",
                 "find . -name '*.txt' -type f",
-                "git status && git log --oneline",
-                "ls ./*.txt; wc -l \"a.txt\" 2>&1",
+                "ls ./*.txt *; wc -l \"a.txt\" 2>&1",
                 "date +%Y",
                 "du -sh ~/work",
             ],
@@ -699,7 +694,9 @@ mod tests {
                 "echo hi > a.txt",
                 "echo hi >> b.txt",
                 "sort -o a.txt a.txt",
-                "ls *",
+                "git status",
+                "git log --oneline",
+                "git diff",
                 "curl https://example.com",
             ],
             &|found| {
@@ -736,6 +733,9 @@ mod tests {
                 "cd .. && cat .ssh/id_rsa",
                 "cat */../../.ssh/id_rsa",
                 "curl file:///etc/passwd",
+                "cat .e*",
+                "cat ./*.pem",
+                "head ./li*",
                 "ls >",
                 "",
             ],

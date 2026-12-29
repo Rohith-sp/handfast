@@ -10,6 +10,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
+use tokio_util::sync::CancellationToken;
 
 const COMMAND_TIME: u64 = 120;
 const LONGEST_COMMAND_TIME: u64 = 1800;
@@ -73,7 +74,8 @@ pub fn describe() -> Vec<Tool> {
             "run_command",
             &format!(
                 "Runs a command with {shell} and returns its output. Simple commands need \
-                 fewer approvals: no variables, substitutions or `cd`, use `directory` instead. \
+                 fewer approvals: no variables, substitutions, \
+                 patterns like `*`, or `cd`. Use `directory` instead. \
                  Nothing keeps running after it ends."
             ),
             json!({
@@ -196,10 +198,10 @@ impl Call {
     }
 
     /// What would be written, for the user to see before approving.
-    pub fn content(&self) -> Option<&str> {
+    pub fn content(&self) -> Option<String> {
         match self {
-            Self::WriteFile { content, .. } => Some(content),
-            Self::EditFile { new, .. } => Some(new),
+            Self::WriteFile { content, .. } => Some(content.clone()),
+            Self::EditFile { old, new, .. } => Some(format!("Replace:\n{old}\nWith:\n{new}")),
             _ => None,
         }
     }
@@ -237,7 +239,10 @@ pub async fn run(permit: Permit, call: &Call) -> Result<String, String> {
             blocking(move || files::trash(&path).map(nothing)).await
         }
         (Action::DeleteFile(path), Call::Delete { .. }) => {
-            blocking(move || files::delete(&path).map(nothing)).await
+            // Dropped together with this work, which then stops.
+            let stop = CancellationToken::new();
+            let _guard = stop.clone().drop_guard();
+            blocking(move || files::delete(&path, &stop).map(nothing)).await
         }
         _ => Err("the approval was for something else".into()),
     }

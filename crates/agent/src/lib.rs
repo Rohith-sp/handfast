@@ -81,8 +81,10 @@ pub trait User: Sync {
 /// How a task ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Every change was followed by a result that the model could check it with.
+    /// The task changed something, and the model could see the result.
     Done(String),
+    /// The model answered, and nothing was changed.
+    Answered(String),
     /// The model says it is done, but did not check its last change.
     Unchecked(String),
     GaveUp(String),
@@ -104,6 +106,10 @@ pub struct Agent<'a, U> {
 /// What came of one tool call.
 struct Done {
     worked: bool,
+    /// Whether the policy or the user said no.
+    refused: bool,
+    /// Whether it may have changed something.
+    changed: bool,
     /// Whether the model could see the current state with this.
     shows_state: bool,
     text: String,
@@ -113,17 +119,33 @@ impl Done {
     fn failed(text: impl Into<String>) -> Self {
         Self {
             worked: false,
+            refused: false,
+            changed: false,
             shows_state: false,
             text: text.into(),
         }
     }
+
+    fn refused(text: impl Into<String>) -> Self {
+        Self {
+            refused: true,
+            ..Self::failed(text)
+        }
+    }
 }
 
-/// Notices when the agent goes in circles.
+/// What the loop remembers about a task.
 #[derive(Default)]
-struct Failures {
-    same: HashMap<String, u32>,
-    in_a_row: u32,
+struct Progress {
+    /// How often each call failed since the last change that worked.
+    failed: HashMap<String, u32>,
+    failures_in_a_row: u32,
+    /// What the user said no to, with the content it had.
+    denied: Vec<(Action, Option<String>)>,
+    /// Whether anything was changed.
+    changed: bool,
+    /// Whether the last change still has to be looked at.
+    unchecked: bool,
 }
 
 impl<U: User> Agent<'_, U> {
@@ -149,8 +171,8 @@ impl<U: User> Agent<'_, U> {
         let mut chat = ChatRequest::from_user(task)
             .with_system(system)
             .with_tools(tools::describe());
-        let mut failures = Failures::default();
-        let (mut unchecked, mut reminders) = (false, 0);
+        let mut progress = Progress::default();
+        let mut reminders = 0;
         let (mut steps, mut most_steps) = (0, self.steps);
         let mut spent = 0.0;
         let mut most_spent = self.model.budget().map(|budget| budget.limit);
@@ -205,8 +227,12 @@ impl<U: User> Agent<'_, U> {
                 if text.trim().is_empty() {
                     return Err(Error::Model("the model gave an empty answer".into()));
                 }
-                if !unchecked && !cut_off {
-                    return Ok(Outcome::Done(text));
+                if !progress.unchecked && !cut_off {
+                    return Ok(if progress.changed {
+                        Outcome::Done(text)
+                    } else {
+                        Outcome::Answered(text)
+                    });
                 }
                 if reminders == MOST_REMINDERS {
                     return Ok(Outcome::Unchecked(text));
@@ -235,33 +261,42 @@ impl<U: User> Agent<'_, U> {
                         Ok(Call::GiveUp { reason }) => return Ok(Outcome::GaveUp(reason)),
                         Ok(parsed) => {
                             let key = format!("{} {}", call.fn_name, call.fn_arguments);
-                            let done = if failures.same.get(&key).is_some_and(|times| *times >= 2) {
+                            let done = if progress.failed.get(&key).is_some_and(|times| *times >= 2)
+                            {
                                 Done::failed("Not done, because exactly this failed twice already.")
                             } else {
-                                self.act(&parsed, &mut unchecked).await?
+                                self.act(&parsed, &mut progress).await?
                             };
                             if !done.worked {
-                                *failures.same.entry(key).or_default() += 1;
+                                *progress.failed.entry(key).or_default() += 1;
+                            } else if done.changed {
+                                // What failed before could work now.
+                                progress.failed.clear();
                             }
                             done
                         }
                     }
                 };
+                if done.changed {
+                    // Even a change that fails can have done something.
+                    progress.unchecked = true;
+                    progress.changed |= done.worked;
+                }
                 if done.shows_state {
-                    unchecked = false;
+                    progress.unchecked = false;
                 }
                 let mut text = done.text;
                 if done.worked {
-                    failures.in_a_row = 0;
+                    progress.failures_in_a_row = 0;
                 } else {
-                    failures.in_a_row += 1;
-                    if failures.in_a_row >= 2 {
+                    progress.failures_in_a_row += 1;
+                    if progress.failures_in_a_row >= 2 && !done.refused {
                         text.push_str(
                             "\n(From handfast: several failures in a row. Try another way.)",
                         );
                     }
                 }
-                if failures.in_a_row >= MOST_FAILURES {
+                if progress.failures_in_a_row >= MOST_FAILURES {
                     return Ok(Outcome::GaveUp(format!(
                         "{MOST_FAILURES} actions in a row failed. The last result: {text}"
                     )));
@@ -273,7 +308,7 @@ impl<U: User> Agent<'_, U> {
     }
 
     /// Does one action if the policy and the user allow it.
-    async fn act(&self, call: &Call, unchecked: &mut bool) -> Result<Done> {
+    async fn act(&self, call: &Call, progress: &mut Progress) -> Result<Done> {
         let action = match call.action(&self.home, &self.directory) {
             Ok(action) => action,
             Err(error) => return Ok(Done::failed(error)),
@@ -287,17 +322,24 @@ impl<U: User> Agent<'_, U> {
         };
         let decision = match decision {
             Decision::Ask(request) => {
+                let content = call.content();
+                let denied = (request.action().clone(), content);
+                if progress.denied.contains(&denied) {
+                    self.policy.deny(request, "the user said no before")?;
+                    return Ok(Done::refused("The user already said no to this."));
+                }
                 let time = request.expires().saturating_duration_since(Instant::now());
-                let answer = self.user.approve(&request, call.content());
+                let answer = self.user.approve(&request, denied.1.as_deref());
                 match tokio::time::timeout(time, answer).await {
                     Ok(true) => self.policy.approve(request)?,
                     Ok(false) => {
                         self.policy.deny(request, "denied by the user")?;
-                        return Ok(Done::failed("The user said no to this."));
+                        progress.denied.push(denied);
+                        return Ok(Done::refused("The user said no to this."));
                     }
                     Err(_) => {
                         self.policy.deny(request, "no answer from the user")?;
-                        return Ok(Done::failed("The user did not answer in time."));
+                        return Ok(Done::refused("The user did not answer in time."));
                     }
                 }
             }
@@ -306,15 +348,13 @@ impl<U: User> Agent<'_, U> {
         let permit = match decision {
             Decision::Allowed(permit) => permit,
             Decision::Refused(reason) => {
-                return Ok(Done::failed(format!("Not allowed: {reason}.")));
+                return Ok(Done::refused(format!("Not allowed: {reason}.")));
             }
-            Decision::Ask(_) => return Ok(Done::failed("Not allowed without approval.")),
+            Decision::Ask(_) => return Ok(Done::refused("Not allowed without approval.")),
         };
 
         let only_reads = permit.only_reads();
         let action = permit.action().clone();
-        // Even a change that fails can have done something.
-        *unchecked |= !only_reads;
         self.user.event(Event::Doing(&action));
         let started = Instant::now();
         let result = tools::run(permit, call).await;
@@ -336,6 +376,8 @@ impl<U: User> Agent<'_, U> {
             only_reads || (matches!(action, Action::Shell { .. }) && !text.is_empty());
         Ok(Done {
             worked,
+            refused: false,
+            changed: !only_reads,
             shows_state: worked && shows_state,
             text: if text.is_empty() {
                 "It worked, without any output.".into()

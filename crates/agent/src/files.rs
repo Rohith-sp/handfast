@@ -5,6 +5,7 @@ use std::{
     io::{Read, Write},
     path::Path,
 };
+use tokio_util::sync::CancellationToken;
 
 const LARGEST_FILE: u64 = 10 * 1024 * 1024;
 const MOST_LINES: usize = 500;
@@ -120,16 +121,41 @@ pub fn rename(from: &Path, to: &Path) -> Result<()> {
 }
 
 pub fn trash(path: &Path) -> Result<()> {
-    trash::delete(path).map_err(|error| format!("{}: {error}", path.display()))
+    #[cfg_attr(not(target_os = "macos"), expect(unused_mut))]
+    let mut context = trash::TrashContext::default();
+    // The other way asks the Finder, which needs a permission of its own.
+    #[cfg(target_os = "macos")]
+    trash::macos::TrashContextExtMacos::set_delete_method(
+        &mut context,
+        trash::macos::DeleteMethod::NsFileManager,
+    );
+    context
+        .delete(path)
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-pub fn delete(path: &Path) -> Result<()> {
-    if path.is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
+/// Deletes one thing after the other, so it can stop in between.
+pub fn delete(path: &Path, stop: &CancellationToken) -> Result<()> {
+    if stop.is_cancelled() {
+        return Err("stopped".into());
     }
-    .map_err(failed(path))
+    let kind = path.symlink_metadata().map_err(failed(path))?.file_type();
+    if kind.is_dir() {
+        for entry in fs::read_dir(path).map_err(failed(path))? {
+            delete(&entry.map_err(failed(path))?.path(), stop)?;
+        }
+        return fs::remove_dir(path).map_err(failed(path));
+    }
+    fs::remove_file(path)
+        .or_else(|error| {
+            // On Windows, a link to a folder counts as a folder here.
+            if cfg!(windows) && kind.is_symlink() {
+                fs::remove_dir(path)
+            } else {
+                Err(error)
+            }
+        })
+        .map_err(failed(path))
 }
 
 #[cfg(test)]
@@ -149,7 +175,7 @@ mod tests {
         assert_eq!(read(folder.path(), 1).unwrap(), "deep/");
         create(&b, "").unwrap();
         assert!(rename(&a, &b).is_err());
-        delete(&b).unwrap();
+        delete(&b, &CancellationToken::new()).unwrap();
         rename(&a, &b).unwrap();
         assert_eq!(read(folder.path(), 1).unwrap(), "b\ndeep/");
         assert_eq!(read(&folder.path().join("deep"), 1).unwrap(), "[empty]");
@@ -168,5 +194,38 @@ mod tests {
         assert!(read(&path, 701).is_err());
         fs::write(&path, [0xff, 0xfe]).unwrap();
         assert!(read(&path, 1).is_err());
+    }
+
+    #[test]
+    fn deleting_can_be_stopped_and_keeps_link_targets() {
+        let folder = tempfile::tempdir().unwrap();
+        let (deep, kept) = (folder.path().join("deep"), folder.path().join("kept"));
+        create(&deep.join("a/b"), "x").unwrap();
+        create(&kept.join("c"), "x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&kept, deep.join("link")).unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        assert!(delete(&deep, &stop).is_err());
+        assert!(deep.join("a/b").exists());
+        delete(&deep, &CancellationToken::new()).unwrap();
+        assert!(!deep.exists() && kept.join("c").exists());
+    }
+
+    #[test]
+    #[ignore = "puts files in the real trash, so only for CI"]
+    fn trashing_a_link_keeps_its_target() {
+        let folder = tempfile::tempdir().unwrap();
+        let (file, link) = (folder.path().join("file"), folder.path().join("link"));
+        create(&file, "x").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            trash(&link).unwrap();
+            assert!(file.exists());
+        }
+        assert!(link.symlink_metadata().is_err());
+        trash(&file).unwrap();
+        assert!(!file.exists());
     }
 }
