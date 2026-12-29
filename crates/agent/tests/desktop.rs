@@ -26,6 +26,8 @@ struct Pretend {
     screens: Vec<Screen>,
     windows: Mutex<Vec<Window>>,
     controls: Mutex<Vec<Control>>,
+    /// The gray of the whole screen.
+    shade: Mutex<u8>,
     log: Arc<Mutex<Vec<String>>>,
     /// Whether windows come to the front when asked.
     obeys: bool,
@@ -73,6 +75,7 @@ impl Pretend {
         editor.active = true;
         let mut text = control("c1", "text", "Body");
         text.focused = true;
+        text.value = Some(String::new());
         Self {
             screens: vec![Screen {
                 name: "one".into(),
@@ -80,6 +83,7 @@ impl Pretend {
             }],
             windows: Mutex::new(vec![editor, window("shell", "org.kde.konsole")]),
             controls: Mutex::new(vec![text, control("c2", "push button", "Bold")]),
+            shade: Mutex::new(9),
             log: Arc::default(),
             obeys: true,
             slow: Duration::ZERO,
@@ -114,7 +118,7 @@ impl Desktop for Pretend {
         let size = self.screens[0].area.size;
         Ok(Frame {
             size,
-            rgba: vec![9; size.width as usize * size.height as usize * 4],
+            rgba: vec![*self.shade.lock().unwrap(); size.width as usize * size.height as usize * 4],
             sequence: 1,
         })
     }
@@ -299,14 +303,14 @@ async fn passwords_are_left_to_the_user() {
 #[tokio::test]
 async fn clicks_land_where_the_image_shows() {
     let desktop = Arc::new(Pretend::new());
-    let click = || call("click", json!({ "x": 784, "y": 441, "what": "the middle" }));
+    let click = || call("click", json!({ "x": 728, "y": 409, "what": "the middle" }));
     let look = || call("look_at_screen", json!({}));
     let script = vec![look(), click(), look(), Step::Say("Done.")];
     let setup = on(&desktop, Mode::Full, script).await;
     assert_eq!(setup.run().await, Outcome::Done("Done.".into()));
     assert_eq!(
         sent(&desktop),
-        ["pointer 1961,541", "Left true", "Left false"]
+        ["pointer 1961,540", "Left true", "Left false"]
     );
     assert_eq!(setup.user.asked.lock().unwrap().len(), 1);
     // Only the newest image is sent, after the answer to its call.
@@ -318,19 +322,42 @@ async fn clicks_land_where_the_image_shows() {
 }
 
 #[tokio::test]
-async fn a_click_needs_the_windows_to_stay() {
-    // Nothing is clicked if the window moved in the meantime.
+async fn a_click_needs_the_same_screen() {
+    let changes: [fn(&Pretend); 2] = [
+        |desktop| desktop.windows.lock().unwrap()[0].area.x += 5,
+        // As if a menu had closed.
+        |desktop| *desktop.shade.lock().unwrap() = 200,
+    ];
+    for change in changes {
+        let desktop = Arc::new(Pretend::new());
+        let script = vec![
+            call("look_at_screen", json!({})),
+            call("click", json!({ "x": 9, "y": 9, "what": "a corner" })),
+            Step::Say("ok"),
+        ];
+        let mut setup = on(&desktop, Mode::Full, script).await;
+        let person = Arc::clone(&desktop);
+        setup.user.answers = Some(Box::new(move || change(&person)));
+        setup.run().await;
+        assert_eq!(setup.user.asked.lock().unwrap().len(), 1);
+        assert!(sent(&desktop).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn typing_on_a_button_asks() {
     let desktop = Arc::new(Pretend::new());
+    let mut button = control("c1", "push button", "Delete");
+    button.focused = true;
+    *desktop.controls.lock().unwrap() = vec![button];
     let script = vec![
-        call("look_at_screen", json!({})),
-        call("click", json!({ "x": 9, "y": 9, "what": "a corner" })),
+        list(),
+        call("look_at_window", json!({ "window": 1 })),
+        call("type_text", json!({ "window": 1, "text": " " })),
         Step::Say("ok"),
     ];
     let mut setup = on(&desktop, Mode::Full, script).await;
-    let person = Arc::clone(&desktop);
-    setup.user.answers = Some(Box::new(move || {
-        person.windows.lock().unwrap()[0].area.x += 5;
-    }));
+    setup.user.approves = Some(false);
     setup.run().await;
     assert_eq!(setup.user.asked.lock().unwrap().len(), 1);
     assert!(sent(&desktop).is_empty());
@@ -358,18 +385,21 @@ async fn closing_waits_for_the_work_to_end() {
 
 #[tokio::test]
 async fn a_failed_input_ends_the_ones_after_it() {
-    let desktop = Arc::new(Pretend::new());
-    let script = vec![
-        list(),
-        Step::Calls(vec![
-            ("use_control", json!({ "control": 99, "action": "Press" })),
-            ("press_keys", json!({ "window": 1, "keys": ["tab"] })),
-        ]),
-        Step::Say("ok"),
-    ];
-    let setup = on(&desktop, Mode::Full, script).await;
-    setup.run().await;
-    assert!(sent(&desktop).is_empty());
+    let tab = ("press_keys", json!({ "window": 1, "keys": ["tab"] }));
+    for first in [
+        ("use_control", json!({ "control": 99, "action": "Press" })),
+        // `what` is missing.
+        ("click", json!({ "x": 1, "y": 1 })),
+    ] {
+        let desktop = Arc::new(Pretend::new());
+        let mut calls = vec![first];
+        calls.extend(std::iter::repeat_n(tab.clone(), 9));
+        let script = vec![list(), Step::Calls(calls), Step::Say("ok")];
+        let setup = on(&desktop, Mode::Full, script).await;
+        // The skipped ones do not count as failures.
+        assert_eq!(setup.run().await, Outcome::Answered("ok".into()));
+        assert!(sent(&desktop).is_empty());
+    }
 }
 
 #[tokio::test]

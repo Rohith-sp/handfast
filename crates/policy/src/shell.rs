@@ -710,6 +710,8 @@ mod tests {
     fn unclear_commands_always_ask() {
         check(
             &[
+                "setsid -f rm x",
+                "setsid -f kate",
                 "sh -c 'rm -rf x'",
                 "echo $(rm a.txt)",
                 "echo `rm a.txt`",

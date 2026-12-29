@@ -5,7 +5,7 @@
 
 use crate::image;
 use handfast_desktop::{
-    Button, Control, Desktop, Error, Key, Point, Rect, Size, Window, WindowAction,
+    Button, Control, Desktop, Error, Frame, Key, Point, Rect, Size, Window, WindowAction,
 };
 use handfast_policy::{Action, Change, Permit, Target};
 use serde::Deserialize;
@@ -59,7 +59,10 @@ struct State {
 /// The last image that the model got.
 #[derive(Clone)]
 struct Shot {
+    screen: usize,
     area: Rect,
+    frame: Arc<Frame>,
+    /// Of the image that was sent, which can be smaller than the frame.
     size: Size,
     /// From front to back.
     windows: Vec<Window>,
@@ -339,7 +342,10 @@ impl Session {
                 let focused = state
                     .controls
                     .iter()
-                    .find(|(_, window, control)| window == number && control.focused);
+                    // Only what holds text. On a button, a space would press it.
+                    .find(|(_, window, control)| {
+                        window == number && control.focused && control.value.is_some()
+                    });
                 Action::Type {
                     target: window(*number)?,
                     into: focused.map(|(.., control)| name(control)),
@@ -462,6 +468,7 @@ impl Work<'_> {
                 state.last_input = Some(Instant::now());
                 drop(state);
                 result?;
+                let _ = self.settle();
                 // Titles change with the input, for example to show that a file
                 // is not saved. The next input needs the new one.
                 self.see_windows()
@@ -501,6 +508,20 @@ impl Work<'_> {
                     .point_from_image(*x, *y, shot.size)
                     .ok_or("This is outside the image.")?;
                 self.to_front(&target)?;
+                // A menu closes while the user answers in another window. Then
+                // something else is at this place.
+                std::thread::sleep(SETTLE_TIME);
+                let now = self
+                    .desktop
+                    .frame(shot.screen, None, FRAME_TIME)
+                    .map_err(self.explain())?;
+                if !image::is_same_around(&shot.frame, &now, (*x, *y), shot.size) {
+                    return Err(
+                        "The screen looks different there now, so nothing was clicked. \
+                                Look at it again. For menus, use `use_control` or keys."
+                            .into(),
+                    );
+                }
                 let windows = self.desktop.windows().map_err(self.explain())?;
                 let same = topmost(&windows, point).is_some_and(|now| {
                     now.id == target.id
@@ -626,7 +647,9 @@ impl Work<'_> {
         let mut state = self.session.state();
         state.remember(windows.clone());
         state.shot = Some(Shot {
+            screen: number,
             area: screen.area,
+            frame: Arc::new(frame),
             size,
             windows,
         });

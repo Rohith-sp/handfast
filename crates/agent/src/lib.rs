@@ -272,14 +272,20 @@ impl<U: User> Agent<'_, U> {
             // After a failure, the next input could land in the wrong place.
             let mut input_failed = false;
             for call in &calls {
+                let mut skipped = false;
                 let done = if cut_off {
                     Done::failed("Not done, because your answer was cut off. Use smaller steps.")
                 } else {
                     match Call::parse(call) {
-                        Err(error) => Done::failed(error),
+                        Err(error) => {
+                            // It could have been an input.
+                            input_failed = true;
+                            Done::failed(error)
+                        }
                         Ok(Call::GiveUp { reason }) => return Ok(Outcome::GaveUp(reason)),
                         Ok(parsed) if parsed.is_input() && input_failed => {
-                            Done::failed("Not done, because the input before it failed.")
+                            skipped = true;
+                            Done::failed("Not done, because a call before it failed.")
                         }
                         Ok(parsed) => {
                             let key = format!("{} {}", call.fn_name, call.fn_arguments);
@@ -312,7 +318,7 @@ impl<U: User> Agent<'_, U> {
                 let mut text = done.text;
                 if done.worked {
                     progress.failures_in_a_row = 0;
-                } else {
+                } else if !skipped {
                     progress.failures_in_a_row += 1;
                     if progress.failures_in_a_row >= 2 && !done.refused {
                         text.push_str(

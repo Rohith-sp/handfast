@@ -6,21 +6,63 @@ use handfast_desktop::{Frame, Size};
 /// Models shrink larger images themselves, and then the positions in their
 /// answers would not fit.
 const LONGEST_SIDE: u32 = 1568;
+/// Claude models also shrink images with more squares of 28 pixels than this.
+/// See <https://platform.claude.com/docs/en/build-with-claude/vision>.
+const MOST_SQUARES: u32 = 1568;
+/// How far around a place an image is compared, in pixels.
+const AROUND: (u32, u32) = (60, 30);
 
 /// The size to send an image in. It never grows.
 pub fn fitting(size: Size) -> Size {
     let longest = size.width.max(size.height);
-    if longest <= LONGEST_SIDE {
-        return size;
-    }
-    let scaled = |side: u32| {
-        let side = u64::from(side) * u64::from(LONGEST_SIDE) / u64::from(longest);
-        (side as u32).max(1)
+    let scaled = |to: u32| {
+        let side = |side: u32| {
+            let side = u64::from(side) * u64::from(to) / u64::from(longest.max(1));
+            (side as u32).max(1)
+        };
+        Size {
+            width: side(size.width),
+            height: side(size.height),
+        }
     };
-    Size {
-        width: scaled(size.width),
-        height: scaled(size.height),
+    let fits = |size: &Size| size.width.div_ceil(28) * size.height.div_ceil(28) <= MOST_SQUARES;
+    (1..=longest.min(LONGEST_SIDE))
+        .rev()
+        .map(scaled)
+        .find(fits)
+        .unwrap_or(size)
+}
+
+/// Whether two images of a screen show the same around a place. `at` is a pixel
+/// in an image of the size `sent`. Allows for small changes, such as the pointer
+/// or a blinking cursor.
+pub fn is_same_around(then: &Frame, now: &Frame, at: (u32, u32), sent: Size) -> bool {
+    if then.size != now.size || sent.width == 0 || sent.height == 0 {
+        return false;
     }
+    let Size { width, height } = then.size;
+    let place = |pixel: u32, sent: u32, full: u32| {
+        (u64::from(pixel) * u64::from(full) / u64::from(sent)) as u32
+    };
+    let (x, y) = (
+        place(at.0, sent.width, width),
+        place(at.1, sent.height, height),
+    );
+    let (mut all, mut different) = (0, 0);
+    for row in y.saturating_sub(AROUND.1)..(y + AROUND.1).min(height) {
+        for column in x.saturating_sub(AROUND.0)..(x + AROUND.0).min(width) {
+            let start = (row as usize * width as usize + column as usize) * 4;
+            let pixel = |frame: &Frame| frame.rgba.get(start..start + 3).map(<[u8]>::to_vec);
+            let (Some(then), Some(now)) = (pixel(then), pixel(now)) else {
+                return false;
+            };
+            all += 1;
+            if then.iter().zip(&now).any(|(a, b)| a.abs_diff(*b) > 40) {
+                different += 1;
+            }
+        }
+    }
+    all > 0 && different * 20 <= all
 }
 
 /// A PNG file as Base64.
@@ -78,7 +120,7 @@ mod tests {
     #[test]
     fn images_shrink_by_averaging() {
         let size = |width, height| Size { width, height };
-        assert_eq!(fitting(size(1920, 1080)), size(1568, 882));
+        assert_eq!(fitting(size(1920, 1080)), size(1456, 819));
         assert_eq!(fitting(size(1024, 768)), size(1024, 768));
         let frame = Frame {
             size: size(4, 2),

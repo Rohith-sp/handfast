@@ -236,12 +236,12 @@ Tested only with a pretend `Desktop`, not on a real screen or with a real model.
 - Terminals and launchers get no input, not even with approval, because that would get around the rules for commands. On Linux this includes every window whose process started handfast. Apps with a terminal inside, such as code editors, ask in every mode.
 - Password managers and permission dialogs cannot be read. No image is taken while one is open and not minimized. If the desktop cannot list its windows, as on GNOME with Wayland, there are no images and no input.
 - These rules go by the names of apps, so an unknown password manager or terminal is not recognized. Words on a control, such as "Delete", add a risk, but only in English.
-- A click always asks, because nothing tells what is at that place. Enter, Space and pasting ask as well. Shortcuts that can belong to the system are refused.
+- A click always asks, because nothing tells what is at that place. Right before it, the screen around the place is compared with the image that the model saw. An open menu usually closes while the user answers, so clicks do not work in menus. Use controls or keys there. Enter, Space and pasting ask as well. Shortcuts that can belong to the system are refused.
 - handfast does not type into a password box that the app marks as one. If it does not know which box has the focus, it asks in every mode, and the user sees the text. The audit log has only the length of the text.
 - The session opens when the model first looks at the desktop. If the user says no to the permission dialog, it is not shown again in this task.
 - A stop releases all keys at once and again when the current action returns. Text is sent in pieces of 50 characters, with a check for a stop and for the active window before each.
 - At the end the session is closed before the program exits, with a limit of 6 seconds, so that accessibility is turned off again.
-- Images are shrunk to 1568 pixels on the longer side and sent as PNG. Only the newest one stays in the conversation. They go to the model's provider with everything else that is on the screen.
+- Images are shrunk to at most 1568 pixels on the longer side and 1568 squares of 28 pixels, the limits of Claude's standard resolution on 2026-12-29, and sent as PNG. A provider that shrinks them further would make clicks miss. This was not checked for others. Only the newest one stays in the conversation. They go to the model's provider with everything else that is on the screen.
 - `--no-images` is for models that cannot see. They get no images and cannot click.
 - After an input that failed, the other inputs in the same answer are not done.
 - On Linux an app can be started with `setsid -f` in a command. It then keeps running after the command and after a stop.
