@@ -145,4 +145,7 @@ This is the input protocol's limit. A 340-byte text was dropped without an error
 
 The owner asked for this on 2026-12-29. The brief already had push-to-talk on the desktop and phone, with local Whisper by default. This widens it: everything handfast can do from its interface should also be possible by voice, including starting a task, answering its questions and stopping it.
 
-Still open: whether it also listens all the time for a wake word, and whether risky actions can be approved by voice. Other people, or a video that is playing, could trigger both.
+The owner agreed to these limits on 2026-12-29:
+
+- Push-to-talk works everywhere. A wake word is optional, only on the PC, and off by default, because it keeps the microphone on. A phone web app cannot reliably listen in the background.
+- "Stop" always works by voice. Risky actions, such as deleting, paying or sending, need a tap or key press, because another person or a playing video could approve them by voice.
