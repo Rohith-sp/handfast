@@ -113,6 +113,14 @@ fn locate(desktop: &dyn Desktop, colour: [u8; 3]) -> Point {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
+    if let Some(path) = std::env::var_os("HANDFAST_FAILED_FRAME") {
+        let frame = desktop.frame(0, None, Duration::from_secs(3)).unwrap();
+        let mut image = format!("P6 {} {} 255\n", frame.size.width, frame.size.height).into_bytes();
+        for pixel in frame.rgba.as_chunks::<4>().0 {
+            image.extend(&pixel[..3]);
+        }
+        std::fs::write(path, image).unwrap();
+    }
     let open = desktop.windows();
     panic!("the test window is not visible: {colour:?} not found among {open:#?}");
 }

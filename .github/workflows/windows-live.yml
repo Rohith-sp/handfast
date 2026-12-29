@@ -20,3 +20,12 @@ jobs:
       - run: cargo test -p handfast-desktop --locked --lib -- --ignored --nocapture
       - if: ${{ !cancelled() }}
         run: cargo test -p handfast-desktop --locked --test live -- --ignored --nocapture --test-threads 1
+        env:
+          HANDFAST_FAILED_FRAME: ${{ runner.temp }}/failed.ppm
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-frame
+          path: ${{ runner.temp }}/failed.ppm
+          if-no-files-found: ignore
+          retention-days: 3
