@@ -1,8 +1,9 @@
 //! One desktop portal session that carries both screen images and input.
 
-use super::{capture::Capture, input::Input, kwin::Kwin, system};
+use super::{accessibility::Accessibility, capture::Capture, input::Input, kwin::Kwin, system};
 use crate::{
-    Button, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window, WindowAction,
+    Button, Controls, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size, Window,
+    WindowAction,
 };
 use ashpd::desktop::{
     PersistMode, ResponseError, Session,
@@ -27,6 +28,7 @@ pub struct Portal {
     capture: Capture,
     input: Arc<Input>,
     kwin: Option<Kwin>,
+    accessibility: Accessibility,
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
 }
@@ -36,6 +38,7 @@ struct Opened {
     capture: Capture,
     input: Arc<Input>,
     kwin: Option<Kwin>,
+    accessibility: Accessibility,
 }
 
 impl Portal {
@@ -63,6 +66,7 @@ impl Portal {
             capture: opened.capture,
             input: opened.input,
             kwin: opened.kwin,
+            accessibility: opened.accessibility,
             stop: Some(stop),
             thread: Some(thread),
         })
@@ -120,6 +124,16 @@ impl Desktop for Portal {
     fn control_window(&self, id: &str, action: WindowAction) -> Result<()> {
         self.window_control()?.control(id, action)
     }
+    fn controls(&self, window: &str) -> Result<Controls> {
+        let mut open = self.windows()?;
+        let index = open.iter().position(|open| open.id == window);
+        let window = open.swap_remove(index.ok_or(Error::Missing("that window"))?);
+        let only_window = open.iter().all(|other| other.pid != window.pid);
+        self.accessibility.controls(window, only_window)
+    }
+    fn invoke(&self, control: &str, action: &str) -> Result<()> {
+        self.accessibility.invoke(control, action)
+    }
 }
 
 /// Opens the session, reports the outcome, then follows input devices until the
@@ -137,6 +151,7 @@ async fn serve(
         }
     };
     let input = ready.input.clone();
+    let accessibility = ready.accessibility.clone();
     let closed = session.receive_closed().await;
     if opened.send(Ok(ready)).is_ok()
         && let Ok(mut closed) = closed
@@ -153,6 +168,7 @@ async fn serve(
         }
     }
     input.close();
+    let _ = tokio::time::timeout(Duration::from_secs(8), accessibility.close()).await;
     let _ = session.close().await;
 }
 
@@ -274,6 +290,7 @@ async fn connect(token: &Path) -> Result<(Opened, Session<RemoteDesktop>, EiConv
         capture,
         input,
         kwin,
+        accessibility: Accessibility::new(),
     };
     Ok((opened, session, events))
 }

@@ -15,9 +15,9 @@ use std::{
 const WHEEL_STEP: i32 = 120;
 
 /// Apps receive text and key presses through separate channels, and text sent
-/// right after a key press can arrive first. 2 ms was enough in tests on KDE.
-/// The rest is margin for slow apps.
-const TEXT_DELAY: Duration = Duration::from_millis(30);
+/// right after a key press can arrive first. On KDE the first key press after a
+/// window gets the focus took up to 85 ms to arrive.
+const TEXT_DELAY: Duration = Duration::from_millis(120);
 
 pub struct Input {
     connection: Connection,

@@ -83,9 +83,11 @@ Rules that follow from the spike and the portal documentation:
 - After the Phase 1 exit test passes: X11, Windows and macOS behind the same interface.
 - Shared crates must not depend on Linux-only libraries. The keyring needs a cross-platform choice in place of `oo7`.
 
-## 8. Typing waits 30 ms after a key press or click (2026-12-29)
+## 8. Typing waits 120 ms after a key press or click (2026-12-29)
 
-KWin sends typed text and key presses to apps through separate channels. Text sent straight after a shortcut arrived first in 12 of 12 trials. With a gap of 2 ms or more, the order was right in all 60 trials. The backend waits 30 ms to leave room for slower apps. This was measured with one Qt window, so the agent must still check the result of what it types.
+KWin sends typed text and key presses to apps through separate channels. Text sent straight after a shortcut arrived first in 12 of 12 trials. With a gap of 2 ms or more, the order was right in all 60 trials. The backend first waited 30 ms.
+
+That was too short right after a window gets the focus. KWin delivered the first key press 63 to 66 ms late in 4 of 4 trials, while text took no longer than usual, so the text came first. In 6 more trials with a 120 ms wait the order was always right, with a key delay of up to 85 ms. This was measured with one Qt window, so the agent must still check the result of what it types.
 
 ## 9. Window control on KDE runs short KWin scripts (2026-12-29)
 
@@ -98,3 +100,20 @@ Wayland does not let an app manage other apps' windows, and portals do not cover
 ## 10. Each portal session has its own D-Bus connection (2026-12-29)
 
 `RemoteDesktop::new` in `ashpd` 0.14.3 keeps one connection for the whole process, tied to the async runtime that created it. A second session in the same process then hung forever. The backend passes its own connection instead.
+
+## 11. Accessibility on Linux uses AT-SPI over plain D-Bus calls (2026-12-29)
+
+`atspi` 0.30.0 needs zbus 5 and this project uses zbus 6, so it would add a second D-Bus library. The backend needs only a few calls and makes them directly.
+
+- Qt answers requests for one property at a time, not for all of them, and its control cache was empty. The backend walks the tree instead.
+- Qt calls a password box `text`. Only the role number tells it apart. Password contents are never returned, not even as dots, because those show the length.
+- Positions are left out. On Wayland, Qt reports them relative to its own window.
+- A window is matched by process, then by title. If two windows of an app cannot be told apart, the request fails instead of guessing.
+- An action is never repeated automatically, because an app can act without answering in time.
+
+## 12. Accessibility is switched on only while handfast uses it (2026-12-29)
+
+Apps share their controls only while the desktop's `IsEnabled` setting is on. The owner agreed that handfast turns it on at the first read and restores it when the session closes. It stays on if a screen reader has started in the meantime.
+
+- If handfast is killed, the setting stays on. That does no harm beyond a little extra work for apps, but nothing restores it.
+- Chromium and Electron apps may look at the separate screen reader setting. handfast does not change that one, because it could start a screen reader.

@@ -7,7 +7,7 @@
 #![allow(clippy::unwrap_used)]
 
 use handfast_desktop::{
-    Button, Desktop, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction, open,
+    Button, Control, Desktop, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction, open,
 };
 use std::{
     io::{BufRead, BufReader},
@@ -36,6 +36,8 @@ impl Window {
                 "/tests/target_window.py"
             ))
             .args(arguments)
+            // The backend itself must get the app to share its controls.
+            .env_remove("QT_LINUX_ACCESSIBILITY_ALWAYS_ON")
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -250,4 +252,82 @@ fn controls_windows() {
     assert!(desktop.control_window(attack, WindowAction::Focus).is_err());
     wait_for(desktop, one, |_| true);
     drop(first);
+}
+
+/// Whether the desktop's accessibility setting is on.
+fn accessibility_on() -> bool {
+    let output = Command::new("busctl")
+        .args(["--user", "get-property", "org.a11y.Bus", "/org/a11y/bus"])
+        .args(["org.a11y.Status", "IsEnabled"])
+        .output()
+        .unwrap();
+    match output.stdout.as_slice() {
+        b"b true\n" => true,
+        b"b false\n" => false,
+        other => panic!("unexpected answer {:?}", String::from_utf8_lossy(other)),
+    }
+}
+
+#[test]
+#[ignore = "controls the real desktop"]
+fn reads_and_invokes_controls() {
+    let (_turn, desktop) = connect();
+    let was_on = accessibility_on();
+    let title = "handfast test form";
+    let window = Window::open(&["--form", title]);
+    let id = wait_for(&*desktop, title, |_| true).id;
+
+    let started = Instant::now();
+    let controls = desktop.controls(&id).unwrap();
+    println!("first read in {:?}, was on: {was_on}", started.elapsed());
+    assert!(accessibility_on());
+    assert!(controls.complete);
+    let started = Instant::now();
+    let count = desktop.controls(&id).unwrap().items.len();
+    println!("read {count} controls in {:?}", started.elapsed());
+
+    let named = |name: &str| -> Option<Control> {
+        let items = desktop.controls(&id).unwrap().items;
+        items.into_iter().find(|control| control.name == name)
+    };
+    let get = |name: &str| named(name).unwrap();
+    let act = |name: &str, action: &str| desktop.invoke(&get(name).id, action).unwrap();
+
+    act("Save", "Press");
+    window.expect("saved");
+
+    assert_eq!(get("Agree").checked, Some(false));
+    act("Agree", "Toggle");
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while get("Agree").checked != Some(true) {
+        assert!(Instant::now() < deadline, "the box was not checked");
+    }
+
+    assert_eq!(get("Volume").value.as_deref(), Some("30"));
+    assert!(!get("Off").enabled && get("Save").enabled);
+    assert_eq!(get("Save").checked, None);
+    assert_eq!(named("Hidden"), None);
+    assert_eq!(get("Password").value, None);
+    assert_eq!(get("Password").role, "password text");
+
+    assert_eq!(get("Name").value.as_deref(), Some("abc"));
+    desktop.control_window(&id, WindowAction::Focus).unwrap();
+    wait_for(&*desktop, title, |w| w.active);
+    act("Name", "SetFocus");
+    // Typing goes to whatever has the focus, so be sure first.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !get("Name").focused {
+        assert!(Instant::now() < deadline, "the text box has no focus");
+    }
+    desktop.shortcut(&[Key::Ctrl, Key::Character('a')]).unwrap();
+    desktop.type_text("typed").unwrap();
+    window.expect("name typed");
+    assert_eq!(get("Name").value.as_deref(), Some("typed"));
+
+    let save = get("Save").id;
+    assert!(desktop.invoke(&save, "No such action").is_err());
+    drop(window);
+    assert!(desktop.invoke(&save, "Press").is_err());
+    drop(desktop);
+    assert_eq!(accessibility_on(), was_on);
 }

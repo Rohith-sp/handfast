@@ -84,6 +84,36 @@ pub enum WindowAction {
     Close,
 }
 
+/// Something inside a window that an app describes, such as a button or a text
+/// box.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Control {
+    /// Valid until the control disappears.
+    pub id: String,
+    /// How many controls contain this one. The window itself is 0.
+    pub depth: usize,
+    /// The app's name for the kind of control, such as `push button`.
+    pub role: String,
+    pub name: String,
+    /// Text or a number. Always empty for passwords.
+    pub value: Option<String>,
+    pub enabled: bool,
+    pub focused: bool,
+    /// `None` if it cannot be checked.
+    pub checked: Option<bool>,
+    /// What [`Desktop::invoke`] can do. The names come from the app and can be
+    /// in the user's language.
+    pub actions: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Controls {
+    /// Visible controls. Each one is followed by the controls inside it.
+    pub items: Vec<Control>,
+    /// False if some controls or part of a long text had to be left out.
+    pub complete: bool,
+}
+
 /// Screen and input access. All methods may be called from any thread, so a
 /// stop request can call [`Desktop::release_all`] while another thread works.
 pub trait Desktop: Send + Sync {
@@ -109,6 +139,16 @@ pub trait Desktop: Send + Sync {
     /// Asks the desktop to change a window. Apps can take a moment to respond
     /// or can refuse, so check the outcome with [`Desktop::windows`].
     fn control_window(&self, id: &str, action: WindowAction) -> Result<()>;
+
+    /// Reads the controls of a window from [`Desktop::windows`]. Not every app
+    /// shares them. The first call can turn accessibility on for the whole
+    /// desktop, and closing the session turns it off again.
+    fn controls(&self, window: &str) -> Result<Controls>;
+
+    /// Performs one of a control's actions, without using the pointer. Check
+    /// the outcome by reading the controls again. After an error the action may
+    /// still have happened.
+    fn invoke(&self, control: &str, action: &str) -> Result<()>;
 
     fn click(&self, button: Button) -> Result<()> {
         self.button(button, true)?;

@@ -2,13 +2,22 @@
 
 It covers the whole screen, so test clicks cannot reach anything else. It
 prints one line per event and closes by itself after 40 seconds. With
-`--small TITLE` it is an ordinary small window instead.
+`--small TITLE` it is an ordinary small window instead, and with
+`--form TITLE` a small window with ordinary controls.
 """
 
 import sys
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QLineEdit, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QLineEdit,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
 
 CORNERS = ["#ff0000", "#00ff00", "#0000ff", "#ffff00"]
 SIZE = 24
@@ -67,9 +76,35 @@ class Window(QWidget):
         say("wheel", event.angleDelta().x(), event.angleDelta().y())
 
 
+class Form(QWidget):
+    def __init__(self):
+        super().__init__()
+        save = QPushButton("Save")
+        save.clicked.connect(lambda: say("saved"))
+        name = QLineEdit("abc")
+        name.setAccessibleName("Name")
+        name.textChanged.connect(lambda text: say("name", text))
+        password = QLineEdit("secret")
+        password.setEchoMode(QLineEdit.Password)
+        password.setAccessibleName("Password")
+        off = QPushButton("Off")
+        off.setEnabled(False)
+        slider = QSlider(Qt.Horizontal)
+        slider.setAccessibleName("Volume")
+        slider.setValue(30)
+        hidden = QPushButton("Hidden")
+        layout = QVBoxLayout(self)
+        for control in [save, QCheckBox("Agree"), name, password, off, slider, hidden]:
+            layout.addWidget(control)
+        hidden.hide()
+
+
 app = QApplication(sys.argv)
-window = Window()
-if "--small" in sys.argv:
+window = Form() if "--form" in sys.argv else Window()
+if "--form" in sys.argv:
+    window.setWindowTitle(sys.argv[-1])
+    window.show()
+elif "--small" in sys.argv:
     window.setWindowTitle(sys.argv[-1])
     window.resize(400, 300)
     window.show()
