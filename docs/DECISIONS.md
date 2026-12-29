@@ -227,3 +227,22 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 - Commands run in a session of their own without the terminal, so they cannot answer or fake a question. Text from the model, files and commands is marked on every line, and control characters are shown as text.
 - A command that starts in the home folder itself asks in every mode if handfast does not know that it only reads, because there are keys below that folder. Work in a project folder.
 - In Full mode, a program could still read the key from the memory of handfast, which belongs to the same user.
+
+## 23. Desktop tools (2026-12-29)
+
+Tested only with a pretend `Desktop`, not on a real screen or with a real model.
+
+- Every input names a window that the model has seen. Approvals happen in a terminal, which is then in front. So handfast brings the window to the front itself, waits until it is there, and sends nothing if the window has another title, app or process by then.
+- Terminals and launchers get no input, not even with approval, because that would get around the rules for commands. On Linux this includes every window whose process started handfast. Apps with a terminal inside, such as code editors, ask in every mode.
+- Password managers and permission dialogs cannot be read. No image is taken while one is open and not minimized. If the desktop cannot list its windows, as on GNOME with Wayland, there are no images and no input.
+- These rules go by the names of apps, so an unknown password manager or terminal is not recognized. Words on a control, such as "Delete", add a risk, but only in English.
+- A click always asks, because nothing tells what is at that place. Enter, Space and pasting ask as well. Shortcuts that can belong to the system are refused.
+- handfast does not type into a password box that the app marks as one. If it does not know which box has the focus, it asks in every mode, and the user sees the text. The audit log has only the length of the text.
+- The session opens when the model first looks at the desktop. If the user says no to the permission dialog, it is not shown again in this task.
+- A stop releases all keys at once and again when the current action returns. Text is sent in pieces of 50 characters, with a check for a stop and for the active window before each.
+- At the end the session is closed before the program exits, with a limit of 6 seconds, so that accessibility is turned off again.
+- Images are shrunk to 1568 pixels on the longer side and sent as PNG. Only the newest one stays in the conversation. They go to the model's provider with everything else that is on the screen.
+- `--no-images` is for models that cannot see. They get no images and cannot click.
+- After an input that failed, the other inputs in the same answer are not done.
+- On Linux an app can be started with `setsid -f` in a command. It then keeps running after the command and after a stop.
+- Not built: dragging, the clipboard, and starting apps on Windows and macOS.

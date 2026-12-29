@@ -47,7 +47,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-Slices 1 to 3 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. No real model has been tried. Next is slice 4.
+Slices 1 to 4 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. Untested: a real model, and the desktop tools on a real or virtual screen. Next is slice 5.
 
 One commit for each slice, in this order:
 
@@ -57,7 +57,7 @@ One commit for each slice, in this order:
 4. Desktop tools, tested with a pretend `Desktop`. Open the session only when one is used, so a shell task never shows the permission dialog.
 5. Browser tools with a profile of their own.
 
-Rules for the later slices:
+Rules for the later slices. Slice 4 follows them:
 
 - Typing into a terminal window gets around the shell rules, so refuse it or treat it as a command. Send no input while an approval is waiting, and never to the terminal that runs handfast.
 - Check the active window again right before acting. A click on something unknown has to ask.

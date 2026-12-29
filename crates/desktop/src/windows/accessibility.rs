@@ -356,7 +356,7 @@ fn describe(
             id,
             depth,
             role: if password {
-                "password text".into()
+                crate::PASSWORD.into()
             } else {
                 String::from_utf16_lossy(&element.CachedLocalizedControlType()?)
             },

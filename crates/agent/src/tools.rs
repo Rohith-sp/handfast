@@ -1,6 +1,9 @@
 //! The tools that the model can call.
 
-use crate::{files, shell};
+use crate::{
+    desktop::{Area, Do, MouseButton, Output, Session, WindowChange},
+    files, shell,
+};
 use genai::chat::{Tool, ToolCall};
 use handfast_policy::{Action, Permit, Risk};
 use serde::Deserialize;
@@ -16,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 const COMMAND_TIME: u64 = 120;
 const LONGEST_COMMAND_TIME: u64 = 1800;
 
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "name", content = "arguments", rename_all = "snake_case")]
 pub enum Call {
     RunCommand {
@@ -49,13 +52,63 @@ pub enum Call {
     Delete {
         path: String,
     },
+    ListWindows {},
+    LookAtScreen {
+        #[serde(default)]
+        screen: usize,
+    },
+    LookAtWindow {
+        window: u32,
+    },
+    UseControl {
+        control: u32,
+        action: String,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    Click {
+        x: u32,
+        y: u32,
+        what: String,
+        #[serde(default)]
+        button: MouseButton,
+        #[serde(default)]
+        double: bool,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    Scroll {
+        window: u32,
+        #[serde(default)]
+        right: i32,
+        #[serde(default)]
+        down: i32,
+    },
+    TypeText {
+        window: u32,
+        text: String,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    PressKeys {
+        window: u32,
+        keys: Vec<String>,
+        #[serde(default)]
+        risks: BTreeSet<Risk>,
+    },
+    ChangeWindow {
+        window: u32,
+        change: WindowChange,
+        area: Option<Area>,
+    },
     GiveUp {
         reason: String,
     },
 }
 
-/// Describes the tools to the model.
-pub fn describe() -> Vec<Tool> {
+/// Describes the tools to the model. Without `images`, it gets none that needs
+/// them.
+pub fn describe(images: bool) -> Vec<Tool> {
     let text = |description: &str| json!({ "type": "string", "description": description });
     let number = |description: &str| json!({ "type": "integer", "description": description });
     let path = || text("Relative to the task's folder, or a full path. `~` works.");
@@ -69,28 +122,37 @@ pub fn describe() -> Vec<Tool> {
                 "additionalProperties": false,
             }))
     };
+    let risks = || {
+        json!({
+            "type": "array",
+            "description": "What this could do, if anything of this applies.",
+            "items": { "type": "string", "enum": [
+                "payment", "message", "deletion", "credentials", "security",
+                "install", "root", "downloaded_script",
+            ] },
+        })
+    };
+    let window = || number("The window's number from `list_windows`.");
     let shell = if cfg!(windows) { "PowerShell" } else { "sh" };
-    vec![
+    let apps = if cfg!(target_os = "linux") {
+        "Nothing keeps running after it ends, except an app started with `setsid -f`."
+    } else {
+        "Nothing keeps running after it ends."
+    };
+    let mut tools = vec![
         tool(
             "run_command",
             &format!(
                 "Runs a command with {shell} and returns its output. Simple commands need \
                  fewer approvals: no variables, substitutions, \
                  patterns like `*`, or `cd`. Use `directory` instead. \
-                 Nothing keeps running after it ends."
+                 {apps}"
             ),
             json!({
                 "command": { "type": "string" },
                 "directory": path(),
                 "seconds": number("Time limit, 120 if left out."),
-                "risks": {
-                    "type": "array",
-                    "description": "What this could do, if anything of this applies.",
-                    "items": { "type": "string", "enum": [
-                        "payment", "message", "deletion", "credentials", "security",
-                        "install", "root", "downloaded_script",
-                    ] },
-                },
+                "risks": risks(),
             }),
             &["command"],
         ),
@@ -140,7 +202,111 @@ pub fn describe() -> Vec<Tool> {
             json!({ "reason": text("Why, and what the user could do instead.") }),
             &["reason"],
         ),
-    ]
+        tool(
+            "list_windows",
+            "Lists the open windows with their numbers. Use this before other desktop tools.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "look_at_window",
+            "Reads the text and controls in a window, with a number for each control and \
+             what it can do. Some apps show little or nothing here.",
+            json!({ "window": window() }),
+            &["window"],
+        ),
+        tool(
+            "use_control",
+            "Uses a control without the pointer. Prefer this to keys and clicks.",
+            json!({
+                "control": number("The control's number from `look_at_window`."),
+                "action": text("One of the actions listed for this control."),
+                "risks": risks(),
+            }),
+            &["control", "action"],
+        ),
+        tool(
+            "type_text",
+            "Types one line of text where the focus is in a window. Set the focus and use \
+             `look_at_window` first. It does not work in terminals and password boxes.",
+            json!({ "window": window(), "text": { "type": "string" }, "risks": risks() }),
+            &["window", "text"],
+        ),
+        tool(
+            "press_keys",
+            "Presses one key in a window, or a shortcut.",
+            json!({
+                "window": window(),
+                "keys": {
+                    "type": "array",
+                    "description": "Any of ctrl, shift, alt and meta, and then one key: \
+                                    a letter, digit or sign, f1 to f12, enter, escape, tab, \
+                                    space, backspace, delete, insert, home, end, pageup, \
+                                    pagedown, up, down, left or right. On macOS, meta is Command.",
+                    "items": { "type": "string" },
+                },
+                "risks": risks(),
+            }),
+            &["window", "keys"],
+        ),
+        tool(
+            "scroll",
+            "Scrolls in the middle of a window.",
+            json!({
+                "window": window(),
+                "down": number("Wheel steps. Negative goes up."),
+                "right": number("Wheel steps. Negative goes left."),
+            }),
+            &["window"],
+        ),
+        tool(
+            "change_window",
+            "Changes a window as a whole.",
+            json!({
+                "window": window(),
+                "change": { "type": "string", "enum": [
+                    "focus", "minimize", "maximize", "restore", "move", "close",
+                ] },
+                "area": {
+                    "type": "object",
+                    "description": "The new place and size, only for `move`.",
+                    "properties": {
+                        "x": { "type": "integer" },
+                        "y": { "type": "integer" },
+                        "width": { "type": "integer" },
+                        "height": { "type": "integer" },
+                    },
+                    "required": ["x", "y", "width", "height"],
+                },
+            }),
+            &["window", "change"],
+        ),
+    ];
+    if images {
+        tools.extend([
+            tool(
+                "look_at_screen",
+                "Takes an image of a screen. Use it when `look_at_window` does not show enough.",
+                json!({ "screen": number("From 0, which is used if left out.") }),
+                &[],
+            ),
+            tool(
+                "click",
+                "Clicks at a place in the last image of the screen. The user has to approve \
+                 every click, so use it only if nothing else works.",
+                json!({
+                    "x": number("Pixels from the left of the image."),
+                    "y": number("Pixels from the top of the image."),
+                    "what": text("What is at this place. The user sees this."),
+                    "button": { "type": "string", "enum": ["left", "right", "middle"] },
+                    "double": { "type": "boolean" },
+                    "risks": risks(),
+                }),
+                &["x", "y", "what"],
+            ),
+        ]);
+    }
+    tools
 }
 
 impl Call {
@@ -152,8 +318,78 @@ impl Call {
         .map_err(|error| format!("This call is not valid: {error}"))
     }
 
+    /// The part for the desktop, if it is a call for that.
+    fn desktop(&self) -> Option<Do> {
+        Some(match self.clone() {
+            Self::ListWindows {} => Do::ListWindows,
+            Self::LookAtScreen { screen } => Do::LookAtScreen { screen },
+            Self::LookAtWindow { window } => Do::LookAtWindow { window },
+            Self::UseControl {
+                control, action, ..
+            } => Do::UseControl { control, action },
+            Self::Click {
+                x,
+                y,
+                button,
+                double,
+                ..
+            } => Do::Click {
+                x,
+                y,
+                button,
+                double,
+            },
+            Self::Scroll {
+                window,
+                right,
+                down,
+            } => Do::Scroll {
+                window,
+                right,
+                down,
+            },
+            Self::TypeText { window, text, .. } => Do::TypeText { window, text },
+            Self::PressKeys { window, keys, .. } => Do::PressKeys { window, keys },
+            Self::ChangeWindow {
+                window,
+                change,
+                area,
+            } => Do::ChangeWindow {
+                window,
+                change,
+                area,
+            },
+            _ => return None,
+        })
+    }
+
+    /// Whether this sends something to a window.
+    pub fn is_input(&self) -> bool {
+        matches!(
+            self,
+            Self::UseControl { .. }
+                | Self::Click { .. }
+                | Self::Scroll { .. }
+                | Self::TypeText { .. }
+                | Self::PressKeys { .. }
+                | Self::ChangeWindow { .. }
+        )
+    }
+
+    pub fn needs_images(&self) -> bool {
+        matches!(self, Self::LookAtScreen { .. } | Self::Click { .. })
+    }
+
     /// What to ask the policy for.
-    pub fn action(&self, home: &Path, directory: &Path) -> Result<Action, String> {
+    pub fn action(
+        &self,
+        home: &Path,
+        directory: &Path,
+        session: &Session,
+    ) -> Result<Action, String> {
+        if let Some(call) = self.desktop() {
+            return session.action(&call);
+        }
         let full = |path: &str| -> PathBuf {
             match path.strip_prefix('~') {
                 Some("") => home.to_owned(),
@@ -186,23 +422,30 @@ impl Call {
             },
             Self::Trash { path } => Action::TrashFile(full(path)),
             Self::Delete { path } => Action::DeleteFile(full(path)),
-            Self::GiveUp { .. } => return Err("nothing to do".into()),
+            _ => return Err("nothing to do".into()),
         })
     }
 
     /// The risks that the model sees.
     pub fn risks(&self) -> BTreeSet<Risk> {
         match self {
-            Self::RunCommand { risks, .. } => risks.clone(),
+            Self::RunCommand { risks, .. }
+            | Self::UseControl { risks, .. }
+            | Self::Click { risks, .. }
+            | Self::TypeText { risks, .. }
+            | Self::PressKeys { risks, .. } => risks.clone(),
             _ => BTreeSet::new(),
         }
     }
 
-    /// What would be written, for the user to see before approving.
+    /// What would be written or typed, for the user to see before approving.
     pub fn content(&self) -> Option<String> {
         match self {
             Self::WriteFile { content, .. } => Some(content.clone()),
             Self::EditFile { old, new, .. } => Some(format!("Replace:\n{old}\nWith:\n{new}")),
+            Self::TypeText { text, .. } => Some(text.clone()),
+            // handfast cannot check this, but a position alone says nothing.
+            Self::Click { what, .. } => Some(format!("The model says this is: {what}")),
             _ => None,
         }
     }
@@ -214,9 +457,13 @@ pub async fn run(
     permit: Permit,
     call: &Call,
     secret_variables: &[OsString],
-) -> Result<String, String> {
+    session: &Session,
+) -> Result<Output, String> {
+    if let Some(call) = call.desktop() {
+        return session.run(permit, &call).await;
+    }
     let nothing = |()| String::new();
-    match (permit.redeem(), call) {
+    let text = match (permit.redeem(), call) {
         (Action::Shell { command, directory }, Call::RunCommand { seconds, .. }) => {
             let seconds = seconds.unwrap_or(COMMAND_TIME).min(LONGEST_COMMAND_TIME);
             let limit = Duration::from_secs(seconds);
@@ -251,7 +498,8 @@ pub async fn run(
             blocking(move || files::delete(&path, &stop).map(nothing)).await
         }
         _ => Err("the approval was for something else".into()),
-    }
+    };
+    text.map(Into::into)
 }
 
 /// Keeps slow drives from holding up everything else.

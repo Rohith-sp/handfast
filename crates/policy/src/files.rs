@@ -1,6 +1,6 @@
 //! Which files the agent may read and change.
 
-use crate::{Action, Assessment, Error, Level, Result, Risk, shell};
+use crate::{Action, Assessment, Error, Level, Result, Risk, desktop, shell};
 use std::{
     ffi::OsStr,
     io::ErrorKind,
@@ -95,6 +95,9 @@ impl Places {
 
     /// The action with resolved paths, and what it would do.
     pub fn assess(&self, action: Action) -> Result<(Action, Assessment)> {
+        if let Some(found) = desktop::assess(&action) {
+            return Ok((action, found));
+        }
         Ok(match action {
             Action::Shell { command, directory } => {
                 let directory = resolve(&directory)?;
@@ -136,6 +139,8 @@ impl Places {
                 let found = self.taking(&path)?.with([Risk::Deletion]);
                 (Action::DeleteFile(path), found)
             }
+            // The desktop's own rules know every other action.
+            other => (other, Assessment::risk(Risk::Unclear)),
         })
     }
 

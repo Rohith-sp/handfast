@@ -169,7 +169,7 @@ fn describe(element: &Element, id: String, depth: usize) -> Outcome<(Control, bo
         focused: element.flag("AXFocused").unwrap_or(false),
         checked,
         role: if password {
-            "password text".into()
+            crate::PASSWORD.into()
         } else {
             Some(described)
                 .filter(|text| !text.is_empty())

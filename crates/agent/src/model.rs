@@ -26,6 +26,8 @@ pub struct Connection {
     pub url: Option<String>,
     pub key: Option<String>,
     pub model: String,
+    /// Whether the model can see images. If not, it cannot use the pointer.
+    pub images: bool,
     pub budget: Option<Budget>,
 }
 
@@ -53,6 +55,7 @@ impl Budget {
 pub struct Model {
     client: Client,
     name: String,
+    images: bool,
     budget: Option<Budget>,
 }
 
@@ -63,6 +66,7 @@ impl Model {
             url,
             key,
             model,
+            images,
             budget,
         } = connection;
         // Local servers need no key, but the protocol has a place for one.
@@ -86,8 +90,13 @@ impl Model {
                 .build()
                 .map_err(|error| Error::Setup(error.to_string()))?,
             name: model,
+            images,
             budget,
         })
+    }
+
+    pub(crate) fn sees_images(&self) -> bool {
+        self.images
     }
 
     pub(crate) fn budget(&self) -> Option<&Budget> {

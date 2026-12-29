@@ -4,7 +4,7 @@ mod terminal;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use etcetera::BaseStrategy;
-use handfast_agent::{Agent, Budget, Connection, Model, Outcome, Provider};
+use handfast_agent::{Agent, Budget, Connection, Model, Outcome, Provider, Session};
 use handfast_policy::{Audit, Mode, Policy};
 use std::{error::Error, path::PathBuf, process::ExitCode, time::Duration};
 use terminal::Terminal;
@@ -12,6 +12,9 @@ use tokio_util::sync::CancellationToken;
 
 /// After a stop, the longest wait for the task to end by itself.
 const STOP_TIME: Duration = Duration::from_secs(2);
+/// The longest wait for work on the desktop that has not ended. If the session
+/// is not closed, accessibility stays on for the whole desktop.
+const CLOSE_TIME: Duration = Duration::from_secs(6);
 
 #[derive(Parser)]
 #[command(version, about = "An open-source desktop agent")]
@@ -53,6 +56,9 @@ struct Run {
         default_value = "HANDFAST_API_KEY"
     )]
     key_variable: String,
+    /// The model cannot see images. It then works without the pointer.
+    #[arg(long)]
+    no_images: bool,
     /// Ask after this many answers from the model.
     #[arg(long, default_value_t = 40, value_parser = clap::value_parser!(u32).range(1..))]
     steps: u32,
@@ -140,6 +146,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         url: run.url,
         key,
         model: run.model,
+        images: !run.no_images,
         budget,
     })?;
     let directory = match run.directory {
@@ -147,6 +154,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         None => std::env::current_dir()?,
     };
 
+    let desktop = Session::new(Box::new(move || handfast_desktop::open(&data)));
     let stop = CancellationToken::new();
     let user = Terminal::new(stop.clone());
     let agent = Agent {
@@ -157,6 +165,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         directory,
         steps: run.steps,
         secret_variables: vec![run.key_variable.into()],
+        desktop: &desktop,
     };
     let signals = stop.clone();
     tokio::spawn(async move {
@@ -169,10 +178,18 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         tokio::time::sleep(STOP_TIME).await;
     };
     let outcome = tokio::select! {
-        outcome = agent.run(&run.task, &stop) => outcome?,
-        () = late => Outcome::Stopped,
+        outcome = agent.run(&run.task, &stop) => outcome,
+        () = late => Ok(Outcome::Stopped),
     };
-    Ok(report(&outcome))
+    let code = outcome.map(|outcome| report(&outcome));
+    // Also after an error, so before that is returned.
+    let session = desktop.clone();
+    let closing = tokio::task::spawn_blocking(move || session.close(CLOSE_TIME));
+    let closed = tokio::time::timeout(CLOSE_TIME * 2, closing).await;
+    if !matches!(closed, Ok(Ok(true))) {
+        eprintln!("handfast: the desktop session did not close, so accessibility may still be on.");
+    }
+    Ok(code?)
 }
 
 /// Shows how it ended. The model's last answer is on the screen already.

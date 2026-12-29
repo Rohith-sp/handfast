@@ -2,6 +2,7 @@
 //! can create one, so no action gets around these rules.
 
 mod audit;
+mod desktop;
 mod files;
 mod shell;
 
@@ -78,6 +79,39 @@ impl fmt::Display for Risk {
     }
 }
 
+/// A window that an action is for.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Target {
+    /// Stays the same for as long as the window is open.
+    pub id: String,
+    /// The app's name for itself, such as `org.kde.dolphin`.
+    pub app: String,
+    pub title: String,
+    pub pid: Option<u32>,
+}
+
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let app = if self.app.is_empty() {
+            "an unknown app"
+        } else {
+            &self.app
+        };
+        write!(f, "the window {:?} of {app}", self.title)
+    }
+}
+
+/// What can be done with a window as a whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub enum Change {
+    Focus,
+    Minimize,
+    Maximize,
+    Restore,
+    Move,
+    Close,
+}
+
 /// Something the agent wants to do.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub enum Action {
@@ -97,6 +131,50 @@ pub enum Action {
     },
     TrashFile(PathBuf),
     DeleteFile(PathBuf),
+    /// Lists the open windows.
+    SeeWindows,
+    /// Takes an image of the screen with this number. Whoever does it must make
+    /// sure that no window is visible that [`Target::is_private`].
+    SeeScreen(usize),
+    /// Reads the text and controls in a window.
+    SeeControls(Target),
+    /// Uses a control without the pointer.
+    UseControl {
+        target: Target,
+        role: String,
+        name: String,
+        action: String,
+    },
+    /// Clicks at a place on the desktop.
+    Click {
+        target: Target,
+        button: String,
+        double: bool,
+        x: i32,
+        y: i32,
+    },
+    Scroll {
+        target: Target,
+        right: i32,
+        down: i32,
+    },
+    /// Types text. The text itself is left out, because it could be a secret.
+    Type {
+        target: Target,
+        /// The text box that has the focus, if that is known.
+        into: Option<String>,
+        characters: usize,
+    },
+    /// Presses keys together. Their names are in lower case, such as `ctrl`,
+    /// `pageup`, `f5` or `a`.
+    Press {
+        target: Target,
+        keys: Vec<String>,
+    },
+    ChangeWindow {
+        target: Target,
+        change: Change,
+    },
 }
 
 impl fmt::Display for Action {
@@ -113,6 +191,53 @@ impl fmt::Display for Action {
             }
             Self::TrashFile(path) => write!(f, "move {} to the trash", path.display()),
             Self::DeleteFile(path) => write!(f, "delete {} for good", path.display()),
+            Self::SeeWindows => f.write_str("list the open windows"),
+            Self::SeeScreen(screen) => write!(f, "take an image of screen {screen}"),
+            Self::SeeControls(target) => write!(f, "read {target}"),
+            Self::UseControl {
+                target,
+                role,
+                name,
+                action,
+            } => write!(f, "do {action:?} on the {role} {name:?} in {target}"),
+            Self::Click {
+                target,
+                button,
+                double,
+                x,
+                y,
+            } => {
+                let twice = if *double { "double-" } else { "" };
+                write!(f, "{twice}click ({button}) at {x}, {y} in {target}")
+            }
+            Self::Scroll {
+                target,
+                right,
+                down,
+            } => write!(f, "scroll by {right}, {down} in {target}"),
+            Self::Type {
+                target,
+                into,
+                characters,
+            } => {
+                write!(f, "type {characters} characters into ")?;
+                if let Some(into) = into {
+                    write!(f, "the {into} in ")?;
+                }
+                write!(f, "{target}")
+            }
+            Self::Press { target, keys } => write!(f, "press {} in {target}", keys.join("+")),
+            Self::ChangeWindow { target, change } => {
+                let change = match change {
+                    Change::Focus => "switch to",
+                    Change::Minimize => "minimize",
+                    Change::Maximize => "maximize",
+                    Change::Restore => "restore",
+                    Change::Move => "move or resize",
+                    Change::Close => "close",
+                };
+                write!(f, "{change} {target}")
+            }
         }
     }
 }

@@ -95,6 +95,9 @@ pub enum WindowAction {
     Close,
 }
 
+/// The role of a password box, whatever the app calls it.
+const PASSWORD: &str = "password text";
+
 /// Something inside a window that an app describes, such as a button or a text
 /// box.
 #[derive(Clone, Debug, PartialEq)]
@@ -115,6 +118,13 @@ pub struct Control {
     /// What [`Desktop::invoke`] can do. The names come from the app and can be
     /// in the user's language.
     pub actions: Vec<String>,
+}
+
+impl Control {
+    /// Every backend uses this role for password boxes.
+    pub fn is_password(&self) -> bool {
+        self.role == PASSWORD
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

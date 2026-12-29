@@ -388,7 +388,7 @@ impl Bus {
             id: format!("{}{}", node.0, node.1.as_str()),
             depth,
             role: if password {
-                "password text".into()
+                crate::PASSWORD.into()
             } else {
                 role_name
             },
