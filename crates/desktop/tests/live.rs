@@ -113,7 +113,8 @@ fn locate(desktop: &dyn Desktop, colour: [u8; 3]) -> Point {
         }
         std::thread::sleep(Duration::from_millis(50));
     }
-    panic!("the test window is not visible: {colour:?} not found");
+    let open = desktop.windows();
+    panic!("the test window is not visible: {colour:?} not found among {open:#?}");
 }
 
 fn click(desktop: &dyn Desktop, colour: [u8; 3]) {
