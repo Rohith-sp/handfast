@@ -64,12 +64,12 @@ impl Accessibility {
         }
     }
 
-    /// `only_window` means the app has no other window open.
-    pub fn controls(&self, window: Window, only_window: bool) -> Result<Controls> {
+    /// `others` are the titles of the app's other open windows.
+    pub fn controls(&self, window: Window, others: Vec<String>) -> Result<Controls> {
         let this = self.clone();
         self.run(async move {
             let bus = this.open().await?;
-            let top = bus.find_window(&window, only_window).await?;
+            let top = bus.find_window(&window, &others).await?;
             Ok(bus.read(top).await)
         })
     }
@@ -251,7 +251,7 @@ impl Bus {
         states.is_ok_and(|states| has(&states, state))
     }
 
-    async fn find_window(&self, window: &Window, only_window: bool) -> Result<Node> {
+    async fn find_window(&self, window: &Window, others: &[String]) -> Result<Node> {
         let pid = window.pid.ok_or(Error::Missing("the app of that window"))?;
         let deadline = Instant::now() + APPEAR_TIMEOUT;
         loop {
@@ -260,7 +260,7 @@ impl Bus {
                 .await
                 .map_err(|error| system("could not list accessible apps", error))?;
             let names: Vec<_> = open.iter().map(|(_, name)| name.as_str()).collect();
-            if let Some(index) = pick(&names, &window.title, only_window) {
+            if let Some(index) = pick(&names, &window.title, others) {
                 return Ok(open[index].0.clone());
             }
             if Instant::now() > deadline {
@@ -336,8 +336,8 @@ impl Bus {
         controls
     }
 
-    /// `None` for a control that is not visible. The flag is false when its
-    /// text was cut short.
+    /// `None` for a control that is not visible. The flag is false when
+    /// something about it is left out.
     async fn describe(&self, node: &Node, depth: usize) -> zbus::Result<Option<(Control, bool)>> {
         let states: Vec<u32> = self.ask(node, ACCESSIBLE, "GetState", &()).await?;
         if !has(&states, SHOWING) {
@@ -351,22 +351,27 @@ impl Bus {
 
         // Toolkits can name a password box "text", so only the number counts.
         let password = role == PASSWORD_ROLE;
+        // A failed detail leaves a gap, but keeps the control and its children.
         let mut whole = true;
         let value = if password {
             None
         } else if offers(TEXT) {
-            let length: i32 = self.get(node, TEXT, "CharacterCount").await?;
-            whole = length <= MAX_TEXT;
-            let range = (0, length.min(MAX_TEXT));
-            Some(self.ask(node, TEXT, "GetText", &range).await?)
+            self.text(node).await.map(|(text, all)| {
+                whole = all;
+                text
+            })
         } else if offers(VALUE) {
-            let value: f64 = self.get(node, VALUE, "CurrentValue").await?;
-            Some(value.to_string())
+            let value: zbus::Result<f64> = self.get(node, VALUE, "CurrentValue").await;
+            value.map(|value| value.to_string()).ok()
         } else {
             None
         };
+        whole &= password || value.is_some() || !(offers(TEXT) || offers(VALUE));
         let actions = if offers(ACTION) {
-            self.actions(node).await?
+            self.actions(node).await.unwrap_or_else(|_| {
+                whole = false;
+                Vec::new()
+            })
         } else {
             Vec::new()
         };
@@ -390,6 +395,14 @@ impl Bus {
                 .collect(),
         };
         Ok(Some((control, whole)))
+    }
+
+    /// Up to `MAX_TEXT` characters, and whether that is all of them.
+    async fn text(&self, node: &Node) -> Option<(String, bool)> {
+        let length: i32 = self.get(node, TEXT, "CharacterCount").await.ok()?;
+        let range = (0, length.min(MAX_TEXT));
+        let text = self.ask(node, TEXT, "GetText", &range).await.ok()?;
+        Some((text, length <= MAX_TEXT))
     }
 
     async fn actions(&self, node: &Node) -> zbus::Result<Vec<String>> {
@@ -448,23 +461,34 @@ fn parse_id(id: &str) -> Option<Node> {
 }
 
 /// Finds the window called `title` among an app's accessible window names, or
-/// nothing when that would be a guess.
-fn pick(names: &[&str], title: &str, only_window: bool) -> Option<usize> {
+/// nothing when that would be a guess. `others` are the titles of the app's
+/// other windows.
+fn pick(names: &[&str], title: &str, others: &[String]) -> Option<usize> {
     // KDE apps can leave a double space where the "modified" mark would go.
     let tidy = |name: &str| name.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The desktop can add to a title, such as the app's name or a number.
+    let extends = |title: &str, name: &str| {
+        !name.is_empty()
+            && title
+                .strip_prefix(name)
+                .is_some_and(|rest| !rest.starts_with(char::is_alphanumeric))
+    };
     let title = tidy(title);
     let names: Vec<_> = names.iter().map(|name| tidy(name)).collect();
-    // The desktop can add to a title, such as the app's name or a number.
-    let tests: [&dyn Fn(&str) -> bool; 2] = [&|name| name == title, &|name| {
-        !name.is_empty() && title.starts_with(name)
-    }];
+    let tests: [&dyn Fn(&str) -> bool; 2] = [&|name| name == title, &|name| extends(&title, name)];
     for test in tests {
         let mut matches = (0..names.len()).filter(|index| test(&names[*index]));
         if let Some(index) = matches.next() {
-            return matches.next().is_none().then_some(index);
+            // While the app has not shared every window, this name could
+            // belong to one of the others.
+            let doubtful = names.len() <= others.len()
+                && others
+                    .iter()
+                    .any(|other| extends(&tidy(other), &names[index]));
+            return (matches.next().is_none() && !doubtful).then_some(index);
         }
     }
-    (only_window && names.len() == 1).then_some(0)
+    (others.is_empty() && names.len() == 1).then_some(0)
 }
 
 #[cfg(test)]
@@ -473,13 +497,23 @@ mod tests {
 
     #[test]
     fn picks_a_window_only_when_it_is_certain() {
-        assert_eq!(pick(&["a", "a – Editor"], "a – Editor", false), Some(1));
-        assert_eq!(pick(&["b", "a"], "a – Editor", false), Some(1));
-        assert_eq!(pick(&["b", "a  — KWrite"], "a — KWrite", false), Some(1));
-        assert_eq!(pick(&["a", "a"], "a", false), None);
-        assert_eq!(pick(&["", "b"], "a", true), None);
-        assert_eq!(pick(&["b"], "a", true), Some(0));
-        assert_eq!(pick(&["b"], "a", false), None);
+        let pick = |names: &[&str], title: &str, others: &[&str]| {
+            let others: Vec<_> = others.iter().map(ToString::to_string).collect();
+            super::pick(names, title, &others)
+        };
+        assert_eq!(pick(&["a", "a – Editor"], "a – Editor", &["a"]), Some(1));
+        assert_eq!(pick(&["b", "a"], "a – Editor", &["b"]), Some(1));
+        assert_eq!(pick(&["b", "a  — KWrite"], "a — KWrite", &["b"]), Some(1));
+        assert_eq!(pick(&["b"], "a", &[]), Some(0));
+        assert_eq!(pick(&["b"], "a", &["b"]), None);
+        assert_eq!(pick(&["", "b"], "a", &[]), None);
+        // Two windows with one name, whether or not the app has shared both.
+        assert_eq!(pick(&["a", "a"], "a", &["a <2>"]), None);
+        assert_eq!(pick(&["a"], "a", &["a <2>"]), None);
+        assert_eq!(pick(&["a"], "a <2>", &["a"]), None);
+        let (one, ten) = ("Document 1", "Document 10");
+        assert_eq!(pick(&[one, ten], "Document 10 – Editor", &[one]), Some(1));
+        assert_eq!(pick(&[one], "Document 10 – Editor", &[one]), None);
     }
 
     #[test]

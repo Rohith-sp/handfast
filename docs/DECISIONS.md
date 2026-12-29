@@ -115,5 +115,5 @@ Wayland does not let an app manage other apps' windows, and portals do not cover
 
 Apps share their controls only while the desktop's `IsEnabled` setting is on. The owner agreed that handfast turns it on at the first read and restores it when the session closes. It stays on if a screen reader has started in the meantime.
 
-- If handfast is killed, the setting stays on. That does no harm beyond a little extra work for apps, but nothing restores it.
+- The desktop saves this setting (`toolkit-accessibility` in GSettings). If handfast is killed, it stays on, even after a reboot, and the next session sees it as already on and leaves it that way. To turn it off by hand: `gsettings set org.gnome.desktop.interface toolkit-accessibility false`.
 - Chromium and Electron apps may look at the separate screen reader setting. handfast does not change that one, because it could start a screen reader.

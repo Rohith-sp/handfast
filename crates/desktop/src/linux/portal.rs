@@ -128,8 +128,9 @@ impl Desktop for Portal {
         let mut open = self.windows()?;
         let index = open.iter().position(|open| open.id == window);
         let window = open.swap_remove(index.ok_or(Error::Missing("that window"))?);
-        let only_window = open.iter().all(|other| other.pid != window.pid);
-        self.accessibility.controls(window, only_window)
+        open.retain(|other| other.pid == window.pid);
+        let others = open.into_iter().map(|other| other.title).collect();
+        self.accessibility.controls(window, others)
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
         self.accessibility.invoke(control, action)
