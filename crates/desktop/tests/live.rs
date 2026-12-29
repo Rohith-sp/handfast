@@ -135,6 +135,14 @@ fn click(desktop: &dyn Desktop, colour: [u8; 3]) {
 /// during its opening animation do not reach it.
 fn full_screen(desktop: &dyn Desktop) -> Window {
     let window = Window::open(&[]);
+    // Windows inverts the colours under a text cursor, and the text box would
+    // then have the colour of a corner in it.
+    let Rect { x, y, size } = desktop.screens()[0].area;
+    let background = Point {
+        x: f64::from(x) + f64::from(size.width) * 0.5,
+        y: f64::from(y) + f64::from(size.height) * 0.75,
+    };
+    desktop.move_pointer(background).unwrap();
     for colour in CORNERS {
         locate(desktop, colour);
     }
