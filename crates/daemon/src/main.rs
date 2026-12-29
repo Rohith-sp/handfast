@@ -3,6 +3,7 @@
 mod terminal;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use etcetera::BaseStrategy;
 use handfast_agent::{Agent, Budget, Connection, Model, Outcome, Provider};
 use handfast_policy::{Audit, Mode, Policy};
 use std::{error::Error, path::PathBuf, process::ExitCode, time::Duration};
@@ -111,16 +112,15 @@ fn main() -> ExitCode {
 }
 
 async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
-    let folders = directories::ProjectDirs::from("", "", "handfast")
-        .ok_or("could not find your home folder")?;
-    let home = directories::BaseDirs::new()
-        .ok_or("could not find your home folder")?
-        .home_dir()
-        .to_owned();
-    let data = folders.data_local_dir().to_owned();
+    let home = etcetera::home_dir()?;
+    let folders = etcetera::base_strategy::choose_native_strategy()?;
+    let data = folders.data_dir().join("handfast");
     std::fs::create_dir_all(&data)?;
-    let mut own = vec![data.clone(), folders.config_dir().to_owned()];
-    own.push(folders.cache_dir().to_owned());
+    let own = vec![
+        data.clone(),
+        folders.config_dir().join("handfast"),
+        folders.cache_dir().join("handfast"),
+    ];
 
     let key = std::env::var(&run.key_variable).ok();
     let audit = Audit::open(&data.join("audit.jsonl"), key.iter().cloned().collect())?;
