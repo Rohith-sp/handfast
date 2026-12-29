@@ -1,18 +1,18 @@
 //! Drives the real desktop, so it only runs when asked for:
 //! `cargo test -p handfast-desktop --test live -- --ignored --nocapture`
 //!
-//! It needs `python3` with PySide6 for the test window. The first run shows a
-//! permission dialog.
-#![cfg(target_os = "linux")]
+//! It needs Python with PySide6 for the test window. On Wayland the first run
+//! shows a permission dialog.
+#![cfg(any(target_os = "linux", windows))]
 #![allow(clippy::unwrap_used)]
 
+#[cfg(target_os = "linux")]
+use handfast_desktop::Error;
 use handfast_desktop::{
-    Button, Control, Desktop, Error, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction,
-    open,
+    Button, Control, Desktop, Frame, Key, Point, Rect, Size, Window as Listed, WindowAction, open,
 };
 use std::{
     io::{BufRead, BufReader},
-    path::PathBuf,
     process::{Child, Command, Stdio},
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -31,7 +31,7 @@ struct Window {
 
 impl Window {
     fn open(arguments: &[&str]) -> Self {
-        let mut process = Command::new("python3")
+        let mut process = Command::new(if cfg!(windows) { "python" } else { "python3" })
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
                 "/tests/target_window.py"
@@ -39,6 +39,8 @@ impl Window {
             .args(arguments)
             // The backend itself must get the app to share its controls.
             .env_remove("QT_LINUX_ACCESSIBILITY_ALWAYS_ON")
+            // Windows would use an old character set for the output.
+            .env("PYTHONUTF8", "1")
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
@@ -134,7 +136,10 @@ fn full_screen(desktop: &dyn Desktop) -> Window {
 fn connect() -> (MutexGuard<'static, ()>, Arc<dyn Desktop>) {
     static DESKTOP: Mutex<()> = Mutex::new(());
     let turn = DESKTOP.lock().unwrap_or_else(PoisonError::into_inner);
-    let state = PathBuf::from(std::env::var_os("HOME").unwrap()).join(".local/state/handfast-test");
+    // Windows needs no saved permission.
+    let state = std::env::home_dir()
+        .unwrap()
+        .join(".local/state/handfast-test");
     let started = Instant::now();
     let desktop = open(&state).unwrap();
     println!("opened in {:?}: {:?}", started.elapsed(), desktop.screens());
@@ -279,7 +284,14 @@ fn controls_windows() {
     drop(first);
 }
 
+/// Windows has no such setting.
+#[cfg(windows)]
+fn accessibility_on() -> bool {
+    true
+}
+
 /// Whether the desktop's accessibility setting is on.
+#[cfg(target_os = "linux")]
 fn accessibility_on() -> bool {
     let output = Command::new("busctl")
         .args(["--user", "get-property", "org.a11y.Bus", "/org/a11y/bus"])
@@ -359,8 +371,10 @@ fn reads_and_invokes_controls() {
 
 /// Reports the session as locked without locking it. Desktops only write this
 /// value, so nothing else happens. Dropping it reports unlocked again.
+#[cfg(target_os = "linux")]
 struct PretendLocked;
 
+#[cfg(target_os = "linux")]
 impl PretendLocked {
     fn set(locked: bool) {
         let status = Command::new("busctl")
@@ -374,12 +388,14 @@ impl PretendLocked {
     }
 }
 
+#[cfg(target_os = "linux")]
 impl Drop for PretendLocked {
     fn drop(&mut self) {
         Self::set(false);
     }
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "controls the real desktop"]
 fn stops_at_the_lock_screen() {

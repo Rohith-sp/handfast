@@ -196,3 +196,42 @@ impl Desktop for Windows {
         self.accessibility.invoke(control, action)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows::Win32::{Foundation::POINT, UI::WindowsAndMessaging::GetCursorPos};
+
+    #[test]
+    #[ignore = "controls the real desktop"]
+    fn the_pointer_lands_on_the_exact_pixel() {
+        let desktop = open().unwrap();
+        let _pixels = Pixels::real().unwrap();
+        let mut wrong = Vec::new();
+        for screen in desktop.screens() {
+            println!("{screen:?}, locked: {:?}", desktop.locked());
+            let (width, height) = (
+                screen.area.size.width as i32,
+                screen.area.size.height as i32,
+            );
+            // Every column and row, along a diagonal.
+            for step in 0..width.max(height) {
+                let x = screen.area.x + step.min(width - 1);
+                let y = screen.area.y + step.min(height - 1);
+                let to = Point {
+                    x: f64::from(x) + 0.5,
+                    y: f64::from(y) + 0.5,
+                };
+                desktop.move_pointer(to).unwrap();
+                let mut at = POINT::default();
+                // SAFETY: the pointer is to a local variable.
+                unsafe { GetCursorPos(&mut at) }.unwrap();
+                if (at.x, at.y) != (x, y) {
+                    wrong.push(((x, y), (at.x, at.y)));
+                }
+            }
+        }
+        let some = &wrong[..wrong.len().min(10)];
+        assert!(wrong.is_empty(), "{} wrong: {some:?}", wrong.len());
+    }
+}

@@ -1,0 +1,22 @@
+name: Windows live tests
+on:
+  push:
+    branches: [windows-live]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: pip install --disable-pip-version-check PySide6-Essentials
+      - run: python -c "import PySide6.QtWidgets"
+      - run: cargo test -p handfast-desktop --locked --no-run
+      - run: cargo test -p handfast-desktop --locked --lib -- --ignored --nocapture
+      - if: ${{ !cancelled() }}
+        run: cargo test -p handfast-desktop --locked --test live -- --ignored --nocapture --test-threads 1
