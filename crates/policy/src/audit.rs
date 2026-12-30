@@ -34,7 +34,16 @@ struct Entry<'a> {
     tokens: Option<Tokens>,
 }
 
-/// How much a model read and wrote for one answer.
+impl std::ops::AddAssign for Tokens {
+    fn add_assign(&mut self, other: Self) {
+        self.input = self.input.saturating_add(other.input);
+        self.cached = self.cached.saturating_add(other.cached);
+        self.written = self.written.saturating_add(other.written);
+        self.output = self.output.saturating_add(other.output);
+    }
+}
+
+/// How much a model read and wrote, for one answer or a whole task.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Tokens {
     /// Everything that was read, with the cached parts.

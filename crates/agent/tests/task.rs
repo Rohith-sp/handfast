@@ -306,6 +306,11 @@ async fn the_provider_can_cache_the_conversation() {
 
     let log = setup.log("model");
     assert_eq!(log.len(), 4);
+    assert_eq!(setup.log("start")[0]["outcome"], "claude-scripted");
+    let task = &setup.log("task")[0];
+    assert_eq!(task["outcome"], "answered");
+    let total = json!({ "input": 4000, "cached": 2800, "written": 800, "output": 40 });
+    assert_eq!(task["tokens"], total);
     let tokens = json!({ "input": 1000, "cached": 700, "written": 200, "output": 10 });
     assert_eq!(log[0]["tokens"], tokens);
     assert!(log[0]["milliseconds"].is_u64());

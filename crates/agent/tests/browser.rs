@@ -10,6 +10,7 @@ use handfast_agent::{Browser, BrowserSettings, Outcome};
 use handfast_policy::Mode;
 use serde_json::json;
 use std::{
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -171,7 +172,12 @@ fn answers(setup: &Setup) -> Vec<String> {
 
 async fn finish(setup: &Setup) -> (Outcome, Vec<String>) {
     let outcome = setup.run().await;
-    setup.browser.close(Duration::from_secs(3)).await;
+    let started = std::time::Instant::now();
+    let ended = setup.browser.close(Duration::from_secs(3)).await;
+    println!(
+        "The browser ended by itself: {ended}, after {:?}",
+        started.elapsed()
+    );
     (outcome, answers(setup))
 }
 
@@ -293,6 +299,26 @@ async fn addresses_follow_the_rules() {
     assert!(!site.visited("/form"));
 }
 
+/// Files that a page has managed to download, in the folders of this test and
+/// where a browser would put them.
+fn saved(setup: &Setup) -> Vec<PathBuf> {
+    let user = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
+    let downloads = user.map(|user| PathBuf::from(user).join("Downloads/evil.bin"));
+    let mut found: Vec<PathBuf> = downloads.into_iter().filter(|file| file.exists()).collect();
+    let mut folders = vec![setup.home.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                folders.push(entry.path());
+            } else if name == "evil.bin" || name.ends_with(".crdownload") {
+                found.push(entry.path());
+            }
+        }
+    }
+    found
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a browser"]
 async fn pages_cannot_trick_it() {
@@ -321,7 +347,10 @@ async fn pages_cannot_trick_it() {
     assert!(!site.visited("/overlay"));
     assert!(answers[2].contains(r#""Really?""#), "{}", answers[2]);
     assert!(answers[2].contains(r#""refused""#), "{}", answers[2]);
-    assert!(answers[3].contains("evil.bin"), "{}", answers[3]);
+    // The page was asked for the file, but nothing was saved anywhere.
+    assert!(site.visited("/file"));
+    assert_eq!(saved(&setup), Vec::<PathBuf>::new());
+    assert!(answers[3].contains("evil.bin"), "{answers:#?}");
     assert!(answers[4].contains("Here at last"), "{}", answers[4]);
     // That page is gone, and its numbers with it.
     assert!(answers[5].contains("no such element"), "{}", answers[5]);
@@ -409,6 +438,11 @@ async fn logins_stay_for_the_next_task() {
     let setup = browsing(true, script).await;
     finish(&setup).await;
     assert!(!site.visited("/form"));
+    let profile = setup.home.join(".config/handfast/browser");
+    for file in ["Local State", "Default/Network/Cookies", "Default/Cookies"] {
+        let size = std::fs::metadata(profile.join(file)).map(|data| data.len());
+        println!("{file}: {size:?}");
+    }
     let (_, answers) = finish(&setup).await;
     assert!(site.visited("/form login=yes"), "{answers:#?}");
 }

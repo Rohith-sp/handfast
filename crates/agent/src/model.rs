@@ -127,6 +127,10 @@ impl Model {
         })
     }
 
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     pub(crate) fn sees_images(&self) -> bool {
         self.images
     }

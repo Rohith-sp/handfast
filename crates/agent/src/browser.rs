@@ -236,20 +236,21 @@ impl Browser {
     }
 
     /// Ends the browser with everything it started. With a `limit` above zero,
-    /// it can first save new cookies.
-    pub async fn close(&self, limit: Duration) {
+    /// it can first save new cookies. Returns whether it ended by itself, or was
+    /// not open.
+    pub async fn close(&self, limit: Duration) -> bool {
         let Some(mut running) = self.0.running.lock().await.take() else {
-            return;
+            return true;
         };
         *self.state() = State::default();
-        if limit > Duration::ZERO {
-            let _ = tokio::time::timeout(limit, async {
-                running.connection.close().await.ok();
-                running.group.0.wait().await.ok();
-            })
-            .await;
-        }
         // Dropping the group ends whatever is left.
+        limit > Duration::ZERO
+            && tokio::time::timeout(limit, async {
+                running.connection.close().await.ok();
+                running.group.0.wait().await.is_ok()
+            })
+            .await
+            .unwrap_or(false)
     }
 
     /// What to ask the policy for. Fails if the model has not looked yet.

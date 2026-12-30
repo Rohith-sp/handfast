@@ -21,6 +21,7 @@ use std::{
     collections::HashMap,
     ffi::OsString,
     path::PathBuf,
+    sync::{Mutex, PoisonError},
     time::{Duration, Instant},
 };
 use tokio_util::sync::CancellationToken;
@@ -174,18 +175,34 @@ struct Progress {
 impl<U: User> Agent<'_, U> {
     /// Works on `task` until it ends or `stop` is cancelled.
     pub async fn run(&self, task: &str, stop: &CancellationToken) -> Result<Outcome> {
+        let audit = self.policy.audit();
+        let started = Instant::now();
+        audit.write("start", None, self.model.name())?;
+        let used = Mutex::default();
         // Dropping the work ends a request to the model, and a command with
         // everything it started.
-        match stop.run_until_cancelled(self.work(task)).await {
-            Some(outcome) => outcome,
-            None => {
-                self.policy.audit().write("task", None, "stopped")?;
-                Ok(Outcome::Stopped)
-            }
-        }
+        let outcome = stop
+            .run_until_cancelled(self.work(task, &used))
+            .await
+            .unwrap_or(Ok(Outcome::Stopped));
+        let word = match &outcome {
+            Ok(Outcome::Done(_)) => "done",
+            Ok(Outcome::Answered(_)) => "answered",
+            Ok(Outcome::Unchecked(_)) => "unchecked",
+            Ok(Outcome::GaveUp(_)) => "gave up",
+            Ok(Outcome::Stopped) => "stopped",
+            Err(_) => "failed",
+        };
+        let used = used.into_inner().unwrap_or_else(PoisonError::into_inner);
+        let written = audit.write_measured("task", None, word, started.elapsed(), Some(used));
+        // The error of the task says more than one of the log.
+        let outcome = outcome?;
+        written?;
+        Ok(outcome)
     }
 
-    async fn work(&self, task: &str) -> Result<Outcome> {
+    /// Adds what the model used to `used`, also if this is stopped.
+    async fn work(&self, task: &str, used: &Mutex<Tokens>) -> Result<Outcome> {
         let system = format!(
             "{INSTRUCTIONS}\n\nSystem: {}. Folder: {}.",
             std::env::consts::OS,
@@ -197,6 +214,8 @@ impl<U: User> Agent<'_, U> {
         let mut reminders = 0;
         // Where the last image of the screen is in the chat.
         let mut shown: Option<usize> = None;
+        // The end of what the last request and the next one have in common.
+        let mut common = None;
         let (mut steps, mut most_steps) = (0, self.steps);
         let mut spent = 0.0;
         let mut most_spent = self.model.budget().map(|budget| budget.limit);
@@ -220,7 +239,7 @@ impl<U: User> Agent<'_, U> {
             }
             steps += 1;
 
-            mark_for_cache(&mut chat.messages, shown);
+            common = mark_for_cache(&mut chat.messages, shown, common);
             let started = Instant::now();
             let answer = self
                 .model
@@ -230,7 +249,10 @@ impl<U: User> Agent<'_, U> {
             let took = started.elapsed();
             let tokens = model::tokens(&answer.usage);
             match tokens {
-                Some(tokens) => spent += self.model.cost(&tokens).unwrap_or(0.0),
+                Some(tokens) => {
+                    spent += self.model.cost(&tokens).unwrap_or(0.0);
+                    *used.lock().unwrap_or_else(PoisonError::into_inner) += tokens;
+                }
                 // Without numbers, the limit cannot be kept.
                 None => spent = most_spent.unwrap_or(spent),
             }
@@ -351,6 +373,7 @@ impl<U: User> Agent<'_, U> {
                 // Old images cost a lot, and the model could confuse them.
                 if let Some(old) = shown {
                     remove_image(&mut chat.messages, old, self.model.is_claude());
+                    common = old.checked_sub(1);
                 }
                 shown = Some(chat.messages.len());
                 // Answers to tool calls can only hold text.
@@ -462,16 +485,24 @@ impl<U: User> Agent<'_, U> {
 /// marks, and then these change nothing.
 ///
 /// `image` is where the newest image is. It is replaced later, so everything
-/// before it needs a mark of its own. Providers allow four marks.
-fn mark_for_cache(messages: &mut [ChatMessage], image: Option<usize>) {
+/// before it needs a mark of its own. `common` is the last marked message that
+/// did not change since the request before. Providers only look back a few
+/// messages from each mark, so without this one they could miss it. They allow
+/// four marks. Returns the newest marked message.
+fn mark_for_cache(
+    messages: &mut [ChatMessage],
+    image: Option<usize>,
+    common: Option<usize>,
+) -> Option<usize> {
     let before_image = image.and_then(|image| image.checked_sub(1));
     let newest = messages
         .iter()
         .rposition(|message| message.role == ChatRole::Tool);
     for (index, message) in messages.iter_mut().enumerate() {
-        let marked = index == 0 || Some(index) == before_image || Some(index) == newest;
+        let marked = index == 0 || [before_image, common, newest].contains(&Some(index));
         message.options = marked.then(|| MessageOptions::from(CacheControl::Ephemeral));
     }
+    newest
 }
 
 /// Replaces an image with a line of text.

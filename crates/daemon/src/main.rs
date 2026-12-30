@@ -238,7 +238,9 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
     } else {
         BROWSER_TIME
     };
-    browser.close(time).await;
+    if !browser.close(time).await && !stop.is_cancelled() {
+        eprintln!("handfast: the browser did not end in time, so new logins may be lost.");
+    }
     let code = outcome.map(|outcome| report(&outcome));
     // Also after an error, so before that is returned.
     let session = desktop.clone();

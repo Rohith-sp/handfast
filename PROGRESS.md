@@ -61,6 +61,13 @@ One commit for each slice, in this order:
    - Cache reads are above zero from the third step on.
    - A task with several images gives no error 400 with a Claude model.
 
+Open problems, found on 2026-12-30 when CI ran the browser tests on Windows for the first time (run 52769490207). Linux and macOS passed. The causes are not known. Until they are fixed, the browser tools do not count as working on Windows, and `agent` is not merged:
+
+- `logins_stay_for_the_next_task`: the cookie of the first task is gone in the second. The test now shows whether the browser ended by itself, how long that took, and whether the cookie file exists.
+- `pages_cannot_trick_it`: the message about a refused download is missing. The test now also checks that the file was asked for and that nothing was saved. If something was saved, downloads are not blocked on Windows, which decision 24 promises.
+
+`zbus` was updated to 6.11.1 on 2026-12-30 because of RUSTSEC-2026-0740. The virtual X server test passed with it. The Wayland portal and window control on KDE use it too and were not tested again, because that needs the real screen. `cargo deny` runs only in CI.
+
 Rules for the later slices. Slice 4 follows them:
 
 - Typing into a terminal window gets around the shell rules, so refuse it or treat it as a command. Send no input while an approval is waiting, and never to the terminal that runs handfast.

@@ -506,3 +506,56 @@ async fn claude_loses_the_thoughts_after_a_removed_image() {
     assert_eq!(last.matches("\"type\":\"image\"").count(), 1);
     assert!(requests[4].to_string().matches("cache_control").count() <= 4);
 }
+
+/// The messages up to each mark for the cache, without the marks.
+fn cached_parts(request: &Value) -> Vec<String> {
+    let messages = request["messages"].as_array().unwrap();
+    let mark = r#""cache_control":{"type":"ephemeral"}"#;
+    let mut parts = Vec::new();
+    let mut before = String::new();
+    for message in messages {
+        let text = message.to_string();
+        before += &text
+            .replace(&format!("{mark},"), "")
+            .replace(&format!(",{mark}"), "");
+        if text.contains(mark) {
+            parts.push(before.clone());
+        }
+    }
+    parts
+}
+
+#[tokio::test]
+async fn a_late_image_keeps_the_cache_before_the_old_one() {
+    let desktop = Arc::new(Pretend::new());
+    let look = || call("look_at_screen", json!({}));
+    let list = || call("list_windows", json!({}));
+    let click = call("click", json!({ "x": 9, "y": 9, "what": "a corner" }));
+    // The click changes the screen, so the second image replaces the first.
+    let script = vec![
+        list(),
+        look(),
+        click,
+        list(),
+        list(),
+        list(),
+        list(),
+        look(),
+        list(),
+        Step::Say("ok"),
+    ];
+    let mut setup = on(&desktop, Mode::Full, script).await;
+    let person = Arc::clone(&desktop);
+    setup.user.answers = Some(Box::new(move || *person.shade.lock().unwrap() = 200));
+    setup.use_model(Provider::Anthropic, "claude-scripted");
+    setup.run().await;
+    let requests = setup.requests.lock().unwrap();
+    assert_eq!(requests.len(), 10);
+    // From the third on, each has a mark at a place that the one before marked
+    // too, and nothing before that place is different.
+    for pair in requests[1..].windows(2) {
+        let [then, now] = [&pair[0], &pair[1]].map(cached_parts);
+        assert!(now.iter().any(|part| then.contains(part)), "{now:#?}");
+        assert!(pair[1].to_string().matches("cache_control").count() <= 4);
+    }
+}
