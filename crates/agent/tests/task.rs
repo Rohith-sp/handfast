@@ -6,7 +6,7 @@ mod support;
 
 use handfast_agent::{Budget, Connection, Model, Outcome, Provider};
 use handfast_policy::Mode;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 use support::{Step, command, serve, setup};
 use tokio_util::sync::CancellationToken;
@@ -114,6 +114,7 @@ async fn limits_ask_the_user() {
         images: true,
         budget: Some(Budget {
             input: 1000.0,
+            cached: None,
             output: 1000.0,
             limit: 2.0,
         }),
@@ -260,4 +261,74 @@ async fn several_calls_in_one_answer_all_get_replies() {
     .await;
     assert_eq!(setup.run().await, Outcome::Done("Done.".into()));
     assert_eq!(setup.told(), "1");
+}
+
+/// Takes the marks for the cache out of a request.
+fn without_marks(value: &Value) -> Value {
+    match value {
+        Value::Object(fields) => fields
+            .iter()
+            .filter(|(name, _)| *name != "cache_control")
+            .map(|(name, value)| (name.clone(), without_marks(value)))
+            .collect(),
+        Value::Array(values) => values.iter().map(without_marks).collect(),
+        value => value.clone(),
+    }
+}
+
+#[tokio::test]
+async fn the_provider_can_cache_the_conversation() {
+    let read = || Step::Call("read", json!({ "path": "." }));
+    let script = vec![read(), read(), read(), Step::Say("ok")];
+    let mut setup = setup(Mode::Auto, None, script).await;
+    setup.use_model(Provider::Anthropic, "claude-scripted");
+    setup.run().await;
+
+    let requests = setup.requests.lock().unwrap();
+    assert_eq!(requests.len(), 4);
+    for request in requests.iter() {
+        let marks = request.to_string().matches("cache_control").count();
+        assert!((1..=4).contains(&marks), "{request}");
+        assert!(request["system"].to_string().contains("cache_control"));
+    }
+    for request in &requests[1..] {
+        let newest = request["messages"].as_array().unwrap().last().unwrap();
+        assert!(newest.to_string().contains("cache_control"), "{newest}");
+    }
+    // Only what is the same from the beginning can come from the cache.
+    for pair in requests.windows(2) {
+        let [then, now] = [&pair[0], &pair[1]].map(without_marks);
+        assert_eq!(then["system"], now["system"]);
+        assert_eq!(then["tools"], now["tools"]);
+        let [then, now] = [&then, &now].map(|request| request["messages"].as_array().unwrap());
+        assert!(now.starts_with(then));
+    }
+
+    let log = setup.log("model");
+    assert_eq!(log.len(), 4);
+    let tokens = json!({ "input": 1000, "cached": 700, "written": 200, "output": 10 });
+    assert_eq!(log[0]["tokens"], tokens);
+    assert!(log[0]["milliseconds"].is_u64());
+    let results = setup.log("result");
+    assert_eq!(results.len(), 3);
+    assert!(results[0]["milliseconds"].is_u64());
+}
+
+#[tokio::test]
+async fn new_openai_models_get_marks_too() {
+    // Without marks, `genai` turns the cache of these models off.
+    let read = Step::Call("read", json!({ "path": "." }));
+    let mut setup = setup(Mode::Auto, None, vec![read, Step::Say("ok")]).await;
+    setup.use_model(Provider::OpenAI, "gpt-6-scripted");
+    setup.run().await;
+    let requests = setup.requests.lock().unwrap();
+    let marks = |request: &Value| {
+        request
+            .to_string()
+            .matches("prompt_cache_breakpoint")
+            .count()
+    };
+    assert_eq!(marks(&requests[0]), 1);
+    assert_eq!(marks(&requests[1]), 2);
+    assert_eq!(setup.log("model")[0]["tokens"]["cached"], 600);
 }

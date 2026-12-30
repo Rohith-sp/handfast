@@ -218,7 +218,7 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 - Dropping the work stops it. A command runs in its own process group, or job object on Windows, and everything in it ends with the command. A program that starts its own session gets away on Linux and macOS.
 - Commands do not get environment variables with names like KEY, TOKEN or PASSWORD.
 - `genai` uses rustls on Linux, and the TLS of the system on Windows and macOS. This way both can be checked from Linux.
-- Not built yet: background commands, shortening of long conversations, and prompt caching.
+- Not built yet: background commands, and shortening of long conversations.
 
 ## 22. The command line (2026-12-29)
 
@@ -268,16 +268,16 @@ Tested in Chromium 159 on Fedora, without a window and with one in a virtual X s
 
 ## 25. Speed: measure first, then cache (2026-12-30)
 
-Nothing here is built yet. Facts come from reading our code, `genai` 0.7.7 and Anthropic's documentation. Gains are estimates until slice 6 measures them.
+Measuring, caching and skipping equal images are built and tested with a scripted model that speaks the protocols of OpenAI and Anthropic. No real provider has been used yet, so no gain is measured. The rest of the list is planned.
 
-- Every step records the time of the model and of each tool, and the input, output, cache-read and cache-write tokens. Today only the terminal shows times, and tokens are used only for the budget.
-- Prompt caching is not used today. `genai` can mark single messages, including tool results. Its setting for a whole request marks only the fixed start, so handfast sets its own marks: after the system prompt, before the current image, and on the newest tool results.
-- When a new image arrives, handfast replaces the old one with a line of text. This loses the cache from that place on. The rule stays for now, because old images confuse the model. If the measured cache reads are poor, images are removed several at a time instead.
-- On Claude models with preserved thinking, removing an image makes later thinking blocks invalid, and a request with those blocks can fail with error 400. It is not known whether handfast's history contains such blocks. This must be tested before the exit test if the model is one of these.
-- The budget must price cache reads and writes separately. At Anthropic a read costs 0.1 times the input price and a five-minute write 1.25 times. The `genai` adapter for Anthropic includes both in `prompt_tokens`. Other adapters must be checked.
+- The audit log has the milliseconds of every model answer and every action, without the time spent waiting for approval, and the tokens of every answer: read, from the cache, put into the cache, and written. The terminal shows them too.
+- handfast marks three places for the cache: the system prompt, the message before the current image, and the newest tool results. Providers allow four. Without marks, `genai` 0.7.7 turns caching off for GPT-5.6 and later. Gemini and older OpenAI models cache by themselves and ignore the marks.
+- When a new image arrives, handfast replaces the old one with a line of text. This loses the cache from that place on. The rule stays for now, because old images confuse the model. Anthropic's documentation says that a changed image affects the cache of the messages, so the real effect must be measured. If it is poor, images are removed several at a time instead.
+- Claude models from version 5.5 on check that a thought still follows the same messages, and can refuse a request with error 400 otherwise. So when an image is replaced, the thoughts after it are removed, for every model with `claude` in its name. Anthropic describes this for some thinking settings, and its own way needs a beta setting. Whether it works with the default setting is not tested. Other models keep their thoughts, because Gemini can need them.
+- The budget counts writing to the cache at 1.25 times the input price, as at Anthropic and OpenAI. Reading counts at 0.1 times for Claude models and at the full price for others, unless `--cached-price` is given. So an unknown price is never counted too low. In `genai`, the input tokens include the cached ones for Anthropic, OpenAI, Gemini and Ollama. This was read in its source.
 - Fewer answers from the model save more than faster tools. The loop already does several calls of one answer in order, so the instructions should ask for safe groups of actions with one look at the end. Reading in parallel saves little and is not planned.
 - The fixed waits of 300 ms after browser and desktop actions stay until they are measured. Without them, handfast could read the page from before the action, or miss that the screen changed. They may become a wait for a seen change. Only pure reads may skip them.
-- An image that is the same as the last one is not sent again. The model gets a line saying so.
+- An image with exactly the same pixels as the last one is not sent again. The model gets a line saying so. A changed clock or blinking cursor is enough for a new image.
 - Long conversations are shortened to a summary of the goal, the verified results with references to their evidence, the current state and what is left. The full text stays on disk.
 - If it is unclear whether an action happened, for example after a timeout, handfast looks at the state before it repeats the action.
 

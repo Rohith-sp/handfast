@@ -11,8 +11,11 @@ mod tools;
 
 pub use browser::{Browser, BrowserSettings};
 pub use desktop::{Opener, Session};
-use genai::chat::{ChatMessage, ChatRequest, ContentPart, ToolCall, ToolResponse};
-use handfast_policy::{Action, Decision, Policy, Request};
+use genai::chat::{
+    CacheControl, ChatMessage, ChatRequest, ChatRole, ContentPart, MessageContent, MessageOptions,
+    ToolCall, ToolResponse,
+};
+use handfast_policy::{Action, Decision, Policy, Request, Tokens};
 pub use model::{Budget, Connection, Model, Provider};
 use std::{
     collections::HashMap,
@@ -59,6 +62,8 @@ pub enum Event<'a> {
     /// currency of the [`Budget`].
     Answered {
         took: Duration,
+        /// `None` if the provider did not say.
+        tokens: Option<Tokens>,
         cost: Option<f64>,
     },
     /// Text from the model.
@@ -186,13 +191,12 @@ impl<U: User> Agent<'_, U> {
             std::env::consts::OS,
             self.directory.display()
         );
-        let mut chat = ChatRequest::from_user(task)
-            .with_system(system)
+        let mut chat = ChatRequest::new(vec![ChatMessage::system(system), ChatMessage::user(task)])
             .with_tools(tools::describe(self.model.sees_images()));
         let mut progress = Progress::default();
         let mut reminders = 0;
         // Where the last image of the screen is in the chat.
-        let mut shown = None;
+        let mut shown: Option<usize> = None;
         let (mut steps, mut most_steps) = (0, self.steps);
         let mut spent = 0.0;
         let mut most_spent = self.model.budget().map(|budget| budget.limit);
@@ -216,21 +220,26 @@ impl<U: User> Agent<'_, U> {
             }
             steps += 1;
 
+            mark_for_cache(&mut chat.messages, shown);
             let started = Instant::now();
             let answer = self
                 .model
                 .ask(&chat)
                 .await
                 .map_err(|error| Error::Model(self.policy.audit().redact(&error)))?;
-            if let Some(budget) = self.model.budget() {
-                match budget.cost(&answer.usage) {
-                    Some(cost) => spent += cost,
-                    // Without numbers, the limit cannot be kept.
-                    None => spent = most_spent.unwrap_or(spent),
-                }
+            let took = started.elapsed();
+            let tokens = model::tokens(&answer.usage);
+            match tokens {
+                Some(tokens) => spent += self.model.cost(&tokens).unwrap_or(0.0),
+                // Without numbers, the limit cannot be kept.
+                None => spent = most_spent.unwrap_or(spent),
             }
+            self.policy
+                .audit()
+                .write_measured("model", None, "answered", took, tokens)?;
             self.user.event(Event::Answered {
-                took: started.elapsed(),
+                took,
+                tokens,
                 cost: self.model.budget().map(|_| spent),
             });
             let text = answer.texts().join("\n");
@@ -340,8 +349,8 @@ impl<U: User> Agent<'_, U> {
             chat = chat.append_message(responses);
             if let Some(image) = image {
                 // Old images cost a lot, and the model could confuse them.
-                if let Some(old) = shown.and_then(|index: usize| chat.messages.get_mut(index)) {
-                    *old = ChatMessage::user("(From handfast: an older image was here.)");
+                if let Some(old) = shown {
+                    remove_image(&mut chat.messages, old, self.model.is_claude());
                 }
                 shown = Some(chat.messages.len());
                 // Answers to tool calls can only hold text.
@@ -420,15 +429,16 @@ impl<U: User> Agent<'_, U> {
             Ok(output) => (true, output.text, output.image, output.shows_state),
             Err(text) => (false, text, None, false),
         };
+        let took = started.elapsed();
         self.user.event(Event::Finished {
             worked,
             output: &text,
-            took: started.elapsed(),
+            took,
         });
         let outcome = if worked { "worked" } else { "failed" };
         self.policy
             .audit()
-            .write("result", Some(&action), outcome)?;
+            .write_measured("result", Some(&action), outcome, took, None)?;
         // The output of a command shows what it did.
         let shows_state =
             only_reads || shown || (matches!(action, Action::Shell { .. }) && !text.is_empty());
@@ -445,5 +455,54 @@ impl<U: User> Agent<'_, U> {
                 text
             },
         })
+    }
+}
+
+/// Marks where the provider should keep what it has read. Some do this without
+/// marks, and then these change nothing.
+///
+/// `image` is where the newest image is. It is replaced later, so everything
+/// before it needs a mark of its own. Providers allow four marks.
+fn mark_for_cache(messages: &mut [ChatMessage], image: Option<usize>) {
+    let before_image = image.and_then(|image| image.checked_sub(1));
+    let newest = messages
+        .iter()
+        .rposition(|message| message.role == ChatRole::Tool);
+    for (index, message) in messages.iter_mut().enumerate() {
+        let marked = index == 0 || Some(index) == before_image || Some(index) == newest;
+        message.options = marked.then(|| MessageOptions::from(CacheControl::Ephemeral));
+    }
+}
+
+/// Replaces an image with a line of text.
+///
+/// Claude's thoughts are only valid after exactly the messages that they came
+/// from, and a request with others can fail. So those after the image go too.
+/// Other models can need theirs, for example Gemini.
+fn remove_image(messages: &mut [ChatMessage], image: usize, claude: bool) {
+    let Some((old, later)) = messages
+        .get_mut(image..)
+        .and_then(<[ChatMessage]>::split_first_mut)
+    else {
+        return;
+    };
+    *old = ChatMessage::user("(From handfast: an older image was here.)");
+    if !claude {
+        return;
+    }
+    for message in later {
+        let parts = std::mem::take(&mut message.content).into_parts();
+        let kept: Vec<ContentPart> = parts.into_iter().filter(|part| !is_thought(part)).collect();
+        message.content = MessageContent::from_parts(kept);
+    }
+}
+
+fn is_thought(part: &ContentPart) -> bool {
+    match part {
+        ContentPart::ThoughtSignature(_) | ContentPart::ReasoningContent(_) => true,
+        ContentPart::Custom(part) => part.data["type"]
+            .as_str()
+            .is_some_and(|kind| matches!(kind, "thinking" | "redacted_thinking")),
+        _ => false,
     }
 }

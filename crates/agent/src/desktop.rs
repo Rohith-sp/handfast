@@ -648,7 +648,19 @@ impl Work<'_> {
         let windows = self.visible_windows()?;
         self.go_on()?;
         let size = image::fitting(frame.size);
-        let image = image::encode(&frame, size)?;
+        // The model still has the last image, so the same one is not sent again.
+        let last = self.session.state().shot.clone();
+        let is_same = last.is_some_and(|last| {
+            last.screen == number
+                && last.area == screen.area
+                && last.frame.size == frame.size
+                && last.frame.rgba == frame.rgba
+        });
+        let image = if is_same {
+            None
+        } else {
+            Some(image::encode(&frame, size)?)
+        };
         let mut state = self.session.state();
         state.remember(windows.clone());
         state.shot = Some(Shot {
@@ -660,13 +672,18 @@ impl Work<'_> {
         });
         Ok(Output {
             text: format!(
-                "The image follows. It has {}x{} pixels and shows screen {number} of {}.\n{}",
+                "{} It has {}x{} pixels and shows screen {number} of {}.\n{}",
+                if is_same {
+                    "Nothing on the screen has changed, so the last image is still right."
+                } else {
+                    "The image follows."
+                },
                 size.width,
                 size.height,
                 screens.len(),
                 state.list()
             ),
-            image: Some(image),
+            image,
             shows_state: true,
         })
     }

@@ -89,6 +89,10 @@ struct Run {
     /// Price of a million input tokens.
     #[arg(long, requires = "spend")]
     input_price: Option<f64>,
+    /// Price of a million input tokens from the cache. If left out, they count
+    /// at the full price, and at a tenth of it for Claude models.
+    #[arg(long, requires = "spend")]
+    cached_price: Option<f64>,
     /// Price of a million output tokens.
     #[arg(long, requires = "spend")]
     output_price: Option<f64>,
@@ -178,6 +182,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
     let budget = match (run.input_price, run.output_price, run.spend) {
         (Some(input), Some(output), Some(limit)) => Some(Budget {
             input,
+            cached: run.cached_price,
             output,
             limit,
         }),

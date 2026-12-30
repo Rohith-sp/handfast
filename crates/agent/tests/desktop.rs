@@ -4,7 +4,7 @@
 
 mod support;
 
-use handfast_agent::{Outcome, Session};
+use handfast_agent::{Outcome, Provider, Session};
 use handfast_desktop::{
     Button, Control, Controls, Desktop, Error, Frame, Key, Point, Rect, Result, Screen, Size,
     Window, WindowAction,
@@ -306,7 +306,10 @@ async fn clicks_land_where_the_image_shows() {
     let click = || call("click", json!({ "x": 728, "y": 409, "what": "the middle" }));
     let look = || call("look_at_screen", json!({}));
     let script = vec![look(), click(), look(), Step::Say("Done.")];
-    let setup = on(&desktop, Mode::Full, script).await;
+    let mut setup = on(&desktop, Mode::Full, script).await;
+    // Too little to stop the click, but enough for a new image.
+    let person = Arc::clone(&desktop);
+    setup.user.answers = Some(Box::new(move || *person.shade.lock().unwrap() ^= 1));
     assert_eq!(setup.run().await, Outcome::Done("Done.".into()));
     assert_eq!(
         sent(&desktop),
@@ -451,4 +454,55 @@ async fn stopping_ends_input_at_once() {
     let session = setup.desktop.clone();
     let close = move || session.close(Duration::from_millis(100));
     assert!(!tokio::task::spawn_blocking(close).await.unwrap());
+}
+
+#[tokio::test]
+async fn the_same_screen_is_not_sent_twice() {
+    let desktop = Arc::new(Pretend::new());
+    let look = || call("look_at_screen", json!({}));
+    let script = vec![look(), look(), Step::Say("ok")];
+    let setup = on(&desktop, Mode::Full, script).await;
+    setup.run().await;
+    assert!(setup.told().contains("Nothing on the screen has changed"));
+    let requests = setup.requests.lock().unwrap();
+    let last = requests.last().unwrap().to_string();
+    // The first one is still there.
+    assert_eq!(last.matches("data:image/png;base64,").count(), 1);
+}
+
+#[tokio::test]
+async fn claude_loses_the_thoughts_after_a_removed_image() {
+    let desktop = Arc::new(Pretend::new());
+    let look = || call("look_at_screen", json!({}));
+    let click = call("click", json!({ "x": 9, "y": 9, "what": "a corner" }));
+    let script = vec![
+        look(),
+        // The screen changes while the user answers.
+        click,
+        look(),
+        call("list_windows", json!({})),
+        Step::Say("ok"),
+    ];
+    let mut setup = on(&desktop, Mode::Full, script).await;
+    let person = Arc::clone(&desktop);
+    setup.user.answers = Some(Box::new(move || *person.shade.lock().unwrap() = 200));
+    setup.use_model(Provider::Anthropic, "claude-scripted");
+    setup.run().await;
+
+    let requests = setup.requests.lock().unwrap();
+    let has = |request: usize| {
+        let text = requests[request]["messages"].to_string();
+        (1..=4)
+            .filter(|number| text.contains(&format!("\"thought {number}\"")))
+            .collect::<Vec<_>>()
+    };
+    // Before the image is replaced, nothing is lost.
+    assert_eq!(has(2), [1, 2]);
+    // The first thought came before the image, the others after it.
+    assert_eq!(has(3), [1]);
+    // Later thoughts stay again.
+    assert_eq!(has(4), [1, 4]);
+    let last = requests[4]["messages"].to_string();
+    assert_eq!(last.matches("\"type\":\"image\"").count(), 1);
+    assert!(requests[4].to_string().matches("cache_control").count() <= 4);
 }

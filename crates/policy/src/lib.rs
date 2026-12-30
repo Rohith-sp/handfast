@@ -7,7 +7,7 @@ mod desktop;
 mod files;
 mod shell;
 
-pub use audit::Audit;
+pub use audit::{Audit, Tokens};
 pub use browser::is_local_address;
 use files::Places;
 use serde::{Deserialize, Serialize};

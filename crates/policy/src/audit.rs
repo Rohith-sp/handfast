@@ -8,7 +8,7 @@ use std::{
     io::Write,
     path::Path,
     sync::{Mutex, PoisonError},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 const HIDDEN: &str = "[hidden]";
@@ -28,6 +28,22 @@ struct Entry<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     action: Option<String>,
     outcome: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    milliseconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tokens: Option<Tokens>,
+}
+
+/// How much a model read and wrote for one answer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Tokens {
+    /// Everything that was read, with the cached parts.
+    pub input: u32,
+    /// The part of `input` that came from the provider's cache.
+    pub cached: u32,
+    /// The part of `input` that was put into the cache.
+    pub written: u32,
+    pub output: u32,
 }
 
 impl Audit {
@@ -69,12 +85,38 @@ impl Audit {
 
     /// Records what came of an action. If this fails, do not go on.
     pub fn write(&self, event: &str, action: Option<&Action>, outcome: &str) -> Result<()> {
+        self.add(event, action, outcome, None, None)
+    }
+
+    /// Like [`Audit::write`], with how long it took and what the model used.
+    pub fn write_measured(
+        &self,
+        event: &str,
+        action: Option<&Action>,
+        outcome: &str,
+        took: Duration,
+        tokens: Option<Tokens>,
+    ) -> Result<()> {
+        let milliseconds = u64::try_from(took.as_millis()).unwrap_or(u64::MAX);
+        self.add(event, action, outcome, Some(milliseconds), tokens)
+    }
+
+    fn add(
+        &self,
+        event: &str,
+        action: Option<&Action>,
+        outcome: &str,
+        milliseconds: Option<u64>,
+        tokens: Option<Tokens>,
+    ) -> Result<()> {
         let time = SystemTime::now().duration_since(UNIX_EPOCH);
         let entry = Entry {
             time: time.map_or(0, |time| time.as_secs()),
             event,
             action: action.map(|action| self.redact(&action.to_string())),
             outcome: self.redact(outcome),
+            milliseconds,
+            tokens,
         };
         let mut line = serde_json::to_vec(&entry).map_err(|error| Error::Audit(error.into()))?;
         line.push(b'\n');

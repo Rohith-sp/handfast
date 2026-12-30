@@ -48,7 +48,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-Slices 1 to 5 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Next is slice 6, then the exit test.
+Slices 1 to 5 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Slice 6 is written too, except for its checks with a real model. They come first in the exit test.
 
 One commit for each slice, in this order:
 
@@ -57,12 +57,9 @@ One commit for each slice, in this order:
 3. `crates/daemon`: the `handfast` command with approvals, Ctrl-C and SIGTERM. The local server comes in Phase 3.
 4. Desktop tools, tested with a pretend `Desktop`. Open the session only when one is used, so a shell task never shows the permission dialog.
 5. Browser tools with a profile of their own.
-6. Measuring and caching, see decision 25. Not started. Done when:
-   - Each step records model time, tool time, and input, output, cache-read and cache-write tokens.
-   - The scripted server shows that the marks are sent and that the start of the conversation stays the same from step to step.
-   - The budget prices cache reads and writes, with a test for each provider adapter we use.
-   - An unchanged screen sends no second image.
-   - With the real model, cache reads are above zero from the third step on, and a task with several images gives no error 400.
+6. Measuring and caching, see decision 25. Written on 2026-12-30 and tested with the scripted model. Still open, because it needs a real model:
+   - Cache reads are above zero from the third step on.
+   - A task with several images gives no error 400 with a Claude model.
 
 Rules for the later slices. Slice 4 follows them:
 

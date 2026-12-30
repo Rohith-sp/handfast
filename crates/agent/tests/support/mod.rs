@@ -1,4 +1,5 @@
-//! A scripted model, which is a small server that speaks the OpenAI protocol,
+//! A scripted model, which is a small server that speaks the OpenAI protocol
+//! and the one of Anthropic,
 //! and a person who answers its questions.
 
 #![allow(clippy::unwrap_used, dead_code)]
@@ -75,6 +76,8 @@ pub struct Setup {
     pub desktop: Session,
     pub browser: Browser,
     pub requests: Arc<Mutex<Vec<Value>>>,
+    /// Of the scripted model.
+    pub url: String,
 }
 
 pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Setup {
@@ -88,12 +91,13 @@ pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Set
     let url = serve(script, Arc::clone(&requests)).await;
     let model = Model::new(Connection {
         provider: Provider::OpenAI,
-        url: Some(url),
+        url: Some(url.clone()),
         key: Some("the-api-key".into()),
         model: "scripted".into(),
         images: true,
         budget: Some(Budget {
             input: 1.0,
+            cached: None,
             output: 1.0,
             limit: 1.0,
         }),
@@ -118,6 +122,7 @@ pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Set
         }),
         home,
         requests,
+        url,
     }
 }
 
@@ -138,6 +143,26 @@ impl Setup {
     }
     pub async fn run(&self) -> Outcome {
         self.try_run(&CancellationToken::new()).await.unwrap()
+    }
+    /// Uses the same script under another name and protocol.
+    pub fn use_model(&mut self, provider: Provider, name: &str) {
+        self.model = Model::new(Connection {
+            provider,
+            url: Some(self.url.clone()),
+            key: Some("the-api-key".into()),
+            model: name.into(),
+            images: true,
+            budget: None,
+        })
+        .unwrap();
+    }
+    /// What the audit log has about each event of this kind.
+    pub fn log(&self, event: &str) -> Vec<Value> {
+        let log = std::fs::read_to_string(self.home.join(".config/handfast/audit")).unwrap();
+        log.lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .filter(|entry: &Value| entry["event"] == event)
+            .collect()
     }
     /// The last thing that the model was told.
     pub fn told(&self) -> String {
@@ -174,7 +199,7 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
         loop {
             let (mut stream, _) = listener.accept().await.unwrap();
             let mut data = Vec::new();
-            let body: Value = loop {
+            let (anthropic, body): (bool, Value) = loop {
                 let mut buffer = [0; 4096];
                 let count = stream.read(&mut buffer).await.unwrap();
                 assert!(count > 0, "the request was cut off");
@@ -183,12 +208,18 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
                 if let Some((head, body)) = text.split_once("\r\n\r\n")
                     && let Ok(body) = serde_json::from_str(body)
                 {
-                    assert!(head.starts_with("POST /v1/chat/completions"), "{head}");
-                    assert!(head.contains("Bearer the-api-key"), "{head}");
-                    break body;
+                    let anthropic = head.starts_with("POST /v1/messages");
+                    assert!(
+                        anthropic || head.starts_with("POST /v1/chat/completions"),
+                        "{head}"
+                    );
+                    assert!(head.contains("the-api-key"), "{head}");
+                    break (anthropic, body);
                 }
             };
-            check_replies(&body);
+            if !anthropic {
+                check_replies(&body);
+            }
             let number = {
                 let mut requests = requests.lock().unwrap();
                 requests.push(body);
@@ -208,13 +239,22 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
                 Step::Call(name, arguments) => (200, calls(number, &[(name, arguments)])),
                 Step::Calls(all) => (200, calls(number, &all)),
             };
-            let body = json!({
-                "id": "x",
-                "object": "chat.completion",
-                "model": "scripted",
-                "choices": [{ "index": 0, "message": message, "finish_reason": "stop" }],
-                "usage": { "prompt_tokens": 1000, "completion_tokens": 10, "total_tokens": 1010 },
-            })
+            let body = if anthropic {
+                as_anthropic(number, &message)
+            } else {
+                json!({
+                    "id": "x",
+                    "object": "chat.completion",
+                    "model": "scripted",
+                    "choices": [{ "index": 0, "message": message, "finish_reason": "stop" }],
+                    "usage": {
+                        "prompt_tokens": 1000,
+                        "completion_tokens": 10,
+                        "total_tokens": 1010,
+                        "prompt_tokens_details": { "cached_tokens": 600 },
+                    },
+                })
+            }
             .to_string();
             let head = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
@@ -225,6 +265,41 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
         }
     });
     url
+}
+
+/// The same answer as Anthropic would send it, with a thought before it.
+fn as_anthropic(number: usize, message: &Value) -> Value {
+    let mut content = vec![json!({
+        "type": "thinking",
+        "thinking": "",
+        "signature": format!("thought {number}"),
+    })];
+    if let Some(text) = message["content"].as_str() {
+        content.push(json!({ "type": "text", "text": text }));
+    }
+    for call in message["tool_calls"].as_array().into_iter().flatten() {
+        let input = call["function"]["arguments"].as_str().unwrap();
+        content.push(json!({
+            "type": "tool_use",
+            "id": call["id"],
+            "name": call["function"]["name"],
+            "input": serde_json::from_str::<Value>(input).unwrap(),
+        }));
+    }
+    json!({
+        "id": "x",
+        "type": "message",
+        "role": "assistant",
+        "model": "scripted",
+        "content": content,
+        "stop_reason": "end_turn",
+        "usage": {
+            "input_tokens": 100,
+            "cache_read_input_tokens": 700,
+            "cache_creation_input_tokens": 200,
+            "output_tokens": 10,
+        },
+    })
 }
 
 pub fn calls(number: usize, calls: &[(&str, Value)]) -> Value {

@@ -8,6 +8,7 @@ use genai::{
     resolver::{AuthData, Endpoint},
     webc,
 };
+use handfast_policy::Tokens;
 use std::time::Duration;
 
 /// Longest wait for one answer.
@@ -31,12 +32,20 @@ pub struct Connection {
     pub budget: Option<Budget>,
 }
 
-/// What a task may cost. The provider's own numbers can differ, because this
-/// counts cached text at the full price.
+/// What putting text into the cache costs, compared with only reading it. This
+/// is the price at Anthropic and OpenAI for the shortest time.
+const CACHE_WRITE: f64 = 1.25;
+/// What reading from the cache costs at Anthropic, compared with the full price.
+const CLAUDE_CACHE_READ: f64 = 0.1;
+
+/// What a task may cost. The provider's own numbers can differ.
 #[derive(Clone, Copy, Debug)]
 pub struct Budget {
     /// Price of a million input tokens.
     pub input: f64,
+    /// Price of a million input tokens from the cache. If it is not known, they
+    /// count at the full price, except for Claude models.
+    pub cached: Option<f64>,
     /// Price of a million output tokens.
     pub output: f64,
     /// Asks the user when a task reaches this.
@@ -44,12 +53,35 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// `None` if the provider did not say how much was used.
-    pub(crate) fn cost(&self, usage: &Usage) -> Option<f64> {
-        let input = f64::from(usage.prompt_tokens?);
-        let output = f64::from(usage.completion_tokens?);
-        Some((input * self.input + output * self.output) / 1e6)
+    fn cost(&self, tokens: &Tokens, claude: bool) -> f64 {
+        let cached = self.cached.unwrap_or(if claude {
+            self.input * CLAUDE_CACHE_READ
+        } else {
+            self.input
+        });
+        let full = tokens
+            .input
+            .saturating_sub(tokens.cached)
+            .saturating_sub(tokens.written);
+        (f64::from(full) * self.input
+            + f64::from(tokens.cached) * cached
+            + f64::from(tokens.written) * self.input * CACHE_WRITE
+            + f64::from(tokens.output) * self.output)
+            / 1e6
     }
+}
+
+/// `None` if the provider did not say how much was used.
+pub(crate) fn tokens(usage: &Usage) -> Option<Tokens> {
+    let count = |number: Option<i32>| number.and_then(|number| u32::try_from(number).ok());
+    let details = usage.prompt_tokens_details.as_ref();
+    Some(Tokens {
+        // `genai` counts the cached parts in this for every provider.
+        input: count(usage.prompt_tokens)?,
+        cached: count(details.and_then(|details| details.cached_tokens)).unwrap_or(0),
+        written: count(details.and_then(|details| details.cache_creation_tokens)).unwrap_or(0),
+        output: count(usage.completion_tokens)?,
+    })
 }
 
 pub struct Model {
@@ -103,6 +135,17 @@ impl Model {
         self.budget.as_ref()
     }
 
+    /// Whether this is a Claude model, also through another service.
+    pub(crate) fn is_claude(&self) -> bool {
+        self.name.to_lowercase().contains("claude")
+    }
+
+    /// What an answer cost, if there is a budget.
+    pub(crate) fn cost(&self, tokens: &Tokens) -> Option<f64> {
+        let budget = self.budget.as_ref()?;
+        Some(budget.cost(tokens, self.is_claude()))
+    }
+
     /// Asks the model, and tries again if the error may go away.
     pub(crate) async fn ask(
         &self,
@@ -145,4 +188,44 @@ fn explain(error: &genai::Error) -> String {
     };
     let short: String = text.chars().take(LONGEST_ERROR).collect();
     format!("the model could not answer: {short}")
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cache_has_its_own_prices() {
+        let mut budget = Budget {
+            input: 10.0,
+            cached: None,
+            output: 50.0,
+            limit: 1.0,
+        };
+        let tokens = Tokens {
+            input: 1_000_000,
+            cached: 600_000,
+            written: 200_000,
+            output: 100_000,
+        };
+        let near = |cost: f64, expected: f64| assert!((cost - expected).abs() < 1e-9, "{cost}");
+        // 2.0 at the full price, 2.5 written, 5.0 output, and the cached part.
+        near(budget.cost(&tokens, true), 9.5 + 0.6);
+        near(budget.cost(&tokens, false), 9.5 + 6.0);
+        budget.cached = Some(2.0);
+        near(budget.cost(&tokens, true), 9.5 + 1.2);
+    }
+
+    #[test]
+    fn missing_numbers_are_not_zero() {
+        assert_eq!(tokens(&Usage::default()), None);
+        let usage = Usage {
+            prompt_tokens: Some(7),
+            completion_tokens: Some(3),
+            ..Usage::default()
+        };
+        let counted = tokens(&usage).unwrap();
+        assert_eq!((counted.input, counted.cached, counted.output), (7, 0, 3));
+    }
 }

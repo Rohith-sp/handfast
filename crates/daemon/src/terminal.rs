@@ -126,9 +126,15 @@ impl User for Terminal {
 
     fn event(&self, event: Event<'_>) {
         match event {
-            Event::Answered { took, cost } => {
+            Event::Answered { took, tokens, cost } => {
+                let tokens = tokens.map_or(String::new(), |tokens| {
+                    format!(
+                        ", {} tokens in ({} from the cache), {} out",
+                        tokens.input, tokens.cached, tokens.output
+                    )
+                });
                 let cost = cost.map_or(String::new(), |cost| format!(", about {cost:.4} so far"));
-                println!("\n[model: {:.1} s{cost}]", took.as_secs_f64());
+                println!("\n[model: {:.1} s{tokens}{cost}]", took.as_secs_f64());
             }
             Event::Said(text) => println!("{}", indent(text, usize::MAX)),
             Event::Doing(action) => println!("> {}", clean_line(&action.to_string())),
