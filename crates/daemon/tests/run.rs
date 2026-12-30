@@ -145,3 +145,80 @@ fn a_signal_stops_the_task_and_its_commands() {
     std::thread::sleep(Duration::from_millis(2300));
     assert!(!home.path().join("work/late").exists());
 }
+
+#[test]
+fn only_the_users_own_settings_count() {
+    let home = home();
+    let settings = |mode: &str| {
+        let url = serve("run_command", json!({ "command": "echo x > made" }));
+        format!(
+            "[model]\nprovider = \"openai\"\nname = \"x\"\nurl = \"{url}\"\n[modes]\nshell = \"{mode}\"\n"
+        )
+    };
+    // A project tries to supply settings, in every place that seems likely.
+    let project = home.path().join("work");
+    for place in [
+        "settings.toml",
+        "handfast/settings.toml",
+        ".config/handfast/settings.toml",
+    ] {
+        let file = project.join(place);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, settings("full")).unwrap();
+    }
+    let run = || {
+        let child = Command::new(env!("CARGO_BIN_EXE_handfast"))
+            .args(["run", "the task"])
+            .env("HOME", home.path())
+            .env_remove("XDG_DATA_HOME")
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("XDG_CACHE_HOME")
+            .current_dir(&project)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn();
+        finish(child.unwrap())
+    };
+    let (output, _) = run();
+    let error = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(!output.status.success() && error.contains("no provider is set"));
+
+    let folder = if cfg!(target_os = "macos") {
+        "Library/Preferences/handfast"
+    } else {
+        ".config/handfast"
+    };
+    let folder = home.path().join(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("settings.toml"), settings("watch")).unwrap();
+    let (_, text) = run();
+    assert!(text.contains("Nothing was changed."));
+    assert!(!project.join("made").exists());
+    // The same command runs once the user allows it.
+    std::fs::write(folder.join("settings.toml"), settings("full")).unwrap();
+    run();
+    assert!(project.join("made").exists());
+}
+
+#[test]
+fn the_agent_cannot_read_the_settings_through_a_link() {
+    let home = home();
+    let folder = if cfg!(target_os = "macos") {
+        "Library/Preferences/handfast"
+    } else {
+        ".config/handfast"
+    };
+    let folder = home.path().join(folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    // Some people keep their settings in a folder of their own.
+    let real = home.path().join("work/my-settings.toml");
+    std::fs::write(&real, "[limits]\nsteps = 9\n").unwrap();
+    std::os::unix::fs::symlink(&real, folder.join("settings.toml")).unwrap();
+    std::fs::write(home.path().join("work/other.toml"), "steps = 8\n").unwrap();
+    for (file, visible) in [("other.toml", true), ("my-settings.toml", false)] {
+        let url = serve("run_command", json!({ "command": format!("cat {file}") }));
+        let (_, text) = finish(start(home.path(), &url, "full"));
+        assert_eq!(text.contains("steps = "), visible, "{file}");
+    }
+}

@@ -20,8 +20,10 @@ etcetera = "0.11"
 handfast-agent = { version = "0.1.0", path = "../agent" }
 handfast-desktop = { version = "0.1.0", path = "../desktop" }
 handfast-policy = { version = "0.1.0", path = "../policy" }
+serde = { version = "1", features = ["derive"] }
 tokio = { version = "1.55.1", features = ["macros", "rt-multi-thread", "signal", "time"] }
 tokio-util = "0.7"
+toml = { version = "1.2", default-features = false, features = ["parse", "serde", "std"] }
 
 [dev-dependencies]
 serde_json = "1"

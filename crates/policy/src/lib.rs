@@ -48,6 +48,56 @@ pub enum Mode {
     Full,
 }
 
+/// A mode for each group of tools. The groups do not limit each other: a command
+/// in the shell can also change files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modes {
+    pub shell: Mode,
+    pub files: Mode,
+    pub browser: Mode,
+    pub desktop: Mode,
+}
+
+impl<T: Into<Mode>> From<T> for Modes {
+    /// The same mode for everything.
+    fn from(mode: T) -> Self {
+        let mode = mode.into();
+        Self {
+            shell: mode,
+            files: mode,
+            browser: mode,
+            desktop: mode,
+        }
+    }
+}
+
+impl Modes {
+    fn of(&self, action: &Action) -> Mode {
+        match action {
+            Action::Shell { .. } => self.shell,
+            Action::ReadFile(_)
+            | Action::WriteFile(_)
+            | Action::ReplaceFile(_)
+            | Action::MoveFile { .. }
+            | Action::TrashFile(_)
+            | Action::DeleteFile(_) => self.files,
+            Action::OpenPage(_)
+            | Action::ReadPage(_)
+            | Action::GoBack(_)
+            | Action::UsePage { .. } => self.browser,
+            Action::SeeWindows
+            | Action::SeeScreen(_)
+            | Action::SeeControls(_)
+            | Action::UseControl { .. }
+            | Action::Click { .. }
+            | Action::Scroll { .. }
+            | Action::Type { .. }
+            | Action::Press { .. }
+            | Action::ChangeWindow { .. } => self.desktop,
+        }
+    }
+}
+
 /// Why something needs the user's approval in every mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -424,7 +474,7 @@ pub enum Decision {
 }
 
 pub struct Policy {
-    mode: Mutex<Mode>,
+    modes: Mutex<Modes>,
     places: Places,
     audit: Audit,
 }
@@ -432,22 +482,28 @@ pub struct Policy {
 impl Policy {
     /// `home` is the user's folder. `own` lists handfast's settings, data and
     /// logs, which the agent may not touch.
-    pub fn new(mode: Mode, home: PathBuf, own: Vec<PathBuf>, audit: Audit) -> Result<Self> {
+    pub fn new(
+        modes: impl Into<Modes>,
+        home: PathBuf,
+        own: Vec<PathBuf>,
+        audit: Audit,
+    ) -> Result<Self> {
         Ok(Self {
-            mode: Mutex::new(mode),
+            modes: Mutex::new(modes.into()),
             places: Places::new(home, own)?,
             audit,
         })
     }
 
-    pub fn mode(&self) -> Mode {
-        *self.mode.lock().unwrap_or_else(PoisonError::into_inner)
+    pub fn modes(&self) -> Modes {
+        *self.modes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Only for the user. Nothing that the model says may lead to this.
-    pub fn set_mode(&self, mode: Mode) -> Result<()> {
-        self.audit.write("mode", None, &format!("{mode:?}"))?;
-        *self.mode.lock().unwrap_or_else(PoisonError::into_inner) = mode;
+    pub fn set_modes(&self, modes: impl Into<Modes>) -> Result<()> {
+        let modes = modes.into();
+        self.audit.write("mode", None, &format!("{modes:?}"))?;
+        *self.modes.lock().unwrap_or_else(PoisonError::into_inner) = modes;
         Ok(())
     }
 
@@ -456,7 +512,7 @@ impl Policy {
     pub fn check(&self, action: Action, claimed: BTreeSet<Risk>) -> Result<Decision> {
         let (action, found) = self.places.assess(action)?;
         let found = found.with(claimed.iter().copied());
-        let decision = match decide(self.mode(), &found) {
+        let decision = match decide(self.modes().of(&action), &found) {
             Verdict::Allow => Decision::Allowed(Permit {
                 action: action.clone(),
                 only_reads: found.level == Level::Read,
@@ -489,7 +545,7 @@ impl Policy {
             Some("the approval came too late".into())
         } else if action != request.action || !found.risks.is_subset(&request.risks) {
             Some("something changed after the user was asked".into())
-        } else if let Verdict::Refuse(reason) = decide(self.mode(), &found) {
+        } else if let Verdict::Refuse(reason) = decide(self.modes().of(&action), &found) {
             Some(reason)
         } else {
             None
@@ -547,14 +603,14 @@ mod tests {
         _folder: tempfile::TempDir,
     }
 
-    fn setup(mode: Mode) -> Setup {
+    fn setup(modes: impl Into<Modes>) -> Setup {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().canonicalize().unwrap();
         let own = home.join(".config/handfast");
         std::fs::create_dir_all(&own).unwrap();
         let audit = Audit::open(&own.join("audit.jsonl"), Vec::new()).unwrap();
         Setup {
-            policy: Policy::new(mode, home.clone(), vec![own], audit).unwrap(),
+            policy: Policy::new(modes, home.clone(), vec![own], audit).unwrap(),
             home,
             _folder: folder,
         }
@@ -632,7 +688,7 @@ mod tests {
         ));
 
         let request = ask();
-        setup.policy.set_mode(Mode::Watch).unwrap();
+        setup.policy.set_modes(Mode::Watch).unwrap();
         assert!(matches!(
             setup.policy.approve(request).unwrap(),
             Decision::Refused(_)
@@ -665,5 +721,35 @@ mod tests {
         let log = setup.log();
         assert_eq!(log.lines().count(), 2, "{log}");
         assert!(log.contains("asking the user") && log.contains("denied by the user"));
+    }
+
+    #[test]
+    fn each_group_has_its_own_mode() {
+        let setup = setup(Modes {
+            shell: Mode::Watch,
+            files: Mode::Ask,
+            browser: Mode::Full,
+            desktop: Mode::Watch,
+        });
+        let check = |action| setup.policy.check(action, BTreeSet::new()).unwrap();
+        let command = Action::Shell {
+            command: "touch a".into(),
+            directory: setup.home.clone(),
+        };
+        assert!(matches!(check(command), Decision::Refused(_)));
+        let file = Action::WriteFile(setup.home.join("a"));
+        assert!(matches!(check(file), Decision::Ask(_)));
+        let page = Action::OpenPage("https://example.com/".into());
+        assert!(matches!(check(page), Decision::Allowed(_)));
+        // Reading is possible in every mode.
+        assert!(matches!(check(Action::SeeWindows), Decision::Allowed(_)));
+        // What always asks does so in the freest mode, and own files stay shut.
+        let free = super::tests::setup(Mode::Full);
+        let delete = Action::DeleteFile(free.home.join("a"));
+        let decision = free.policy.check(delete, BTreeSet::new()).unwrap();
+        assert!(matches!(decision, Decision::Ask(_)));
+        let own = Action::ReadFile(free.home.join(".config/handfast/settings.toml"));
+        let decision = free.policy.check(own, BTreeSet::new()).unwrap();
+        assert!(matches!(decision, Decision::Refused(_)));
     }
 }

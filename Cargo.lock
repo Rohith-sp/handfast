@@ -1068,10 +1068,12 @@ dependencies = [
  "handfast-agent",
  "handfast-desktop",
  "handfast-policy",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tokio-util",
+ "toml",
 ]
 
 [[package]]

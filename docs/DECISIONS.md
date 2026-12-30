@@ -284,13 +284,33 @@ Measuring, caching and skipping equal images are built and tested with a scripte
 
 ## 26. One settings file (2026-12-30)
 
-Not built yet. The owner wants handfast to be fully customizable.
+Built on 2026-12-30 for what exists so far: the model, limits, modes and the browser program. The rest is added with its feature. The owner wants handfast to be fully customizable. An example:
+
+```toml
+[model]
+provider = "openai"
+name = "the-model"
+key_variable = "MY_KEY"   # the name of the variable, never the key itself
+input_price = 1.0         # for a million tokens
+output_price = 4.0
+
+[limits]
+steps = 40
+spend = 0.5
+
+[modes]                   # watch, ask, auto or full
+shell = "ask"
+browser = "auto"
+```
 
 - `settings.toml` in handfast's configuration folder. Options on the command line come first, then environment variables, then the file, then the defaults. An unknown setting is an error that names it. The website edits the same file.
 - It holds: models, spending and step limits, a mode for each group of tools, MCP servers, skill folders, the user's own instructions, shortcuts, and the look. The look covers accent color, motion, quality and sound. A setting is added together with the feature it belongs to, never before.
 - Tool groups are shell, files, browser, desktop and MCP. Each can have one of the four existing modes. `--mode`, or a mode chosen for a task, applies to all groups in that task.
 - No setting can turn off the always-ask list, the blocklist, permits or the audit log.
 - Settings are read only from the user's own folder, never from a project, a skill or a web page. The agent cannot read or change the file. Keys do not belong in it, they go into the keyring.
+- What is under `[model]` belongs together. If an option names another service or address, nothing else from there is used, so that no key goes to the wrong service. If it names another model of the same service, the prices are not used, and a spending limit without prices is an error.
+- The groups do not limit each other. With `files = "watch"`, a command in the shell can still change files, unless `shell` is limited too.
+- If the file is a link, the agent cannot read or change the file it leads to either.
 - A task keeps the settings it started with. Changing to a stricter mode and stopping work at once.
 
 ## 27. One model by default, with an optional checker (2026-12-30)

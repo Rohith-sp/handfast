@@ -1,15 +1,17 @@
 //! The `handfast` program. For now it does one task in the terminal.
 
+mod settings;
 mod terminal;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use etcetera::BaseStrategy;
-use handfast_agent::{
-    Agent, Browser, BrowserSettings, Budget, Connection, Model, Outcome, Provider, Session,
-};
+use handfast_agent::{Agent, Browser, BrowserSettings, Model, Outcome, Session};
 use handfast_policy::{Audit, Mode, Policy};
+use serde::Deserialize;
+use settings::{Chosen, Settings};
 use std::{
     error::Error,
+    num::NonZeroU32,
     path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
@@ -27,7 +29,11 @@ const CLOSE_TIME: Duration = Duration::from_secs(6);
 const BROWSER_TIME: Duration = Duration::from_secs(10);
 
 #[derive(Parser)]
-#[command(version, about = "An open-source desktop agent")]
+#[command(
+    version,
+    about = "An open-source desktop agent",
+    after_help = "Options that are left out come from settings.toml in handfast's configuration folder."
+)]
 struct Arguments {
     #[command(subcommand)]
     command: Command,
@@ -53,59 +59,58 @@ struct BrowserChoice {
 struct Run {
     /// What to do, in your own words.
     task: String,
-    /// How much handfast may do by itself.
-    #[arg(long, value_enum, default_value_t = ModeName::Auto)]
-    mode: ModeName,
+    /// How much handfast may do by itself, with all tools. Auto if nothing is set.
+    #[arg(long, value_enum)]
+    mode: Option<ModeName>,
     /// Where to work. The current folder if left out.
     #[arg(long)]
     directory: Option<PathBuf>,
     /// For example openai, anthropic, gemini, open_router or ollama. For other
     /// services that speak the OpenAI protocol, use openai with --url.
     #[arg(long, env = "HANDFAST_PROVIDER")]
-    provider: String,
+    provider: Option<String>,
     #[arg(long, env = "HANDFAST_MODEL")]
-    model: String,
+    model: Option<String>,
     /// In place of the provider's own address.
     #[arg(long, env = "HANDFAST_URL")]
     url: Option<String>,
     /// The name of the environment variable that holds the API key. The key
     /// itself must not be an argument, because other programs can see those.
-    #[arg(
-        long,
-        env = "HANDFAST_KEY_VARIABLE",
-        default_value = "HANDFAST_API_KEY"
-    )]
-    key_variable: String,
+    /// `HANDFAST_API_KEY` if nothing is set.
+    #[arg(long, env = "HANDFAST_KEY_VARIABLE")]
+    key_variable: Option<String>,
     /// The model cannot see images. It then works without the pointer.
     #[arg(long)]
     no_images: bool,
     #[command(flatten)]
     browser: BrowserChoice,
-    /// Ask after this many answers from the model.
-    #[arg(long, default_value_t = 40, value_parser = clap::value_parser!(u32).range(1..))]
-    steps: u32,
+    /// Ask after this many answers from the model. 40 if nothing is set.
+    #[arg(long)]
+    steps: Option<NonZeroU32>,
     /// Ask when the task has cost about this much. Needs both prices.
-    #[arg(long, requires = "input_price", requires = "output_price")]
+    #[arg(long)]
     spend: Option<f64>,
     /// Price of a million input tokens.
-    #[arg(long, requires = "spend")]
+    #[arg(long)]
     input_price: Option<f64>,
     /// Price of a million input tokens from the cache. If left out, they count
     /// at the full price, and at a tenth of it for Claude models.
-    #[arg(long, requires = "spend")]
+    #[arg(long)]
     cached_price: Option<f64>,
     /// Price of a million output tokens.
-    #[arg(long, requires = "spend")]
+    #[arg(long)]
     output_price: Option<f64>,
 }
 
-#[derive(Clone, Copy, ValueEnum)]
+#[derive(Clone, Copy, Default, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
 enum ModeName {
     /// Reads and answers, changes nothing.
     Watch,
     /// Asks before every change.
     Ask,
     /// Asks before risky changes.
+    #[default]
     Auto,
     /// Asks only for payments, messages, deletion and similar.
     Full,
@@ -146,19 +151,29 @@ fn main() -> ExitCode {
     }
 }
 
-fn browser(choice: BrowserChoice, data: &Path) -> Browser {
+fn browser(program: Option<PathBuf>, data: &Path) -> Browser {
     Browser::new(BrowserSettings {
-        program: choice.browser,
+        program,
         profile: data.join("browser"),
         ..BrowserSettings::default()
     })
 }
 
+fn settings_file(folders: &impl BaseStrategy) -> PathBuf {
+    folders.config_dir().join("handfast/settings.toml")
+}
+
 async fn open_browser(choice: BrowserChoice) -> Result<ExitCode, Box<dyn Error>> {
     let folders = etcetera::base_strategy::choose_native_strategy()?;
-    let browser = browser(choice, &folders.data_dir().join("handfast"));
+    let settings = Settings::load(&settings_file(&folders))?;
+    let program = settings.browser(choice);
+    let browser = browser(program, &folders.data_dir().join("handfast"));
     println!("Log in to the websites that handfast may use, then close the browser.");
-    let hidden = ["HANDFAST_API_KEY".into()];
+    let hidden: Vec<_> = settings
+        .key_variables()
+        .into_iter()
+        .map(Into::into)
+        .collect();
     tokio::select! {
         result = browser.open_for_user(&hidden) => result?,
         result = stop_signal() => result?,
@@ -169,42 +184,34 @@ async fn open_browser(choice: BrowserChoice) -> Result<ExitCode, Box<dyn Error>>
 async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
     let home = etcetera::home_dir()?;
     let folders = etcetera::base_strategy::choose_native_strategy()?;
+    let file = settings_file(&folders);
+    let settings = Settings::load(&file)?;
+    let Chosen {
+        connection,
+        key_variable,
+        modes,
+        steps,
+    } = settings.choose(&run, &file)?;
     let data = folders.data_dir().join("handfast");
     std::fs::create_dir_all(&data)?;
     let own = vec![
         data.clone(),
         folders.config_dir().join("handfast"),
         folders.cache_dir().join("handfast"),
+        // It can be a link to somewhere else.
+        file.clone(),
     ];
 
-    let key = std::env::var(&run.key_variable).ok();
-    let audit = Audit::open(&data.join("audit.jsonl"), key.iter().cloned().collect())?;
-    let policy = Policy::new(run.mode.into(), home.clone(), own, audit)?;
-    let budget = match (run.input_price, run.output_price, run.spend) {
-        (Some(input), Some(output), Some(limit)) => Some(Budget {
-            input,
-            cached: run.cached_price,
-            output,
-            limit,
-        }),
-        _ => None,
-    };
-    let provider = Provider::from_lower_str(&run.provider)
-        .ok_or_else(|| format!("there is no provider called {}", run.provider))?;
-    let model = Model::new(Connection {
-        provider,
-        url: run.url,
-        key,
-        model: run.model,
-        images: !run.no_images,
-        budget,
-    })?;
+    let secrets = connection.key.iter().cloned().collect();
+    let audit = Audit::open(&data.join("audit.jsonl"), secrets)?;
+    let policy = Policy::new(modes, home.clone(), own, audit)?;
+    let model = Model::new(connection)?;
     let directory = match run.directory {
         Some(directory) => directory.canonicalize()?,
         None => std::env::current_dir()?,
     };
 
-    let browser = browser(run.browser, &data);
+    let browser = browser(settings.browser(run.browser), &data);
     let desktop = Session::new(Box::new(move || handfast_desktop::open(&data)));
     let stop = CancellationToken::new();
     let user = Terminal::new(stop.clone());
@@ -214,8 +221,12 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         user: &user,
         home,
         directory,
-        steps: run.steps,
-        secret_variables: vec![run.key_variable.into()],
+        steps,
+        secret_variables: {
+            let mut names = settings.key_variables();
+            names.push(key_variable);
+            names.into_iter().map(Into::into).collect()
+        },
         desktop: &desktop,
         browser: &browser,
     };
