@@ -297,6 +297,13 @@ input_price = 1.0         # for a million tokens
 output_price = 4.0
 context = 100000            # shortens longer conversations, in tokens
 
+[checker]                 # optional, looks at the work at the end
+provider = "anthropic"
+name = "another-model"
+key_variable = "OTHER_KEY"
+input_price = 1.0
+output_price = 4.0
+
 [limits]
 steps = 40
 spend = 0.5
@@ -318,10 +325,14 @@ browser = "auto"
 
 ## 27. One model by default, with an optional checker (2026-12-30)
 
-Not built yet. This replaces the planner, eyes and quick roles of the brief.
+Built on 2026-12-30 and tested with scripted models only. How well a real model checks is not known. This replaces the planner, eyes and quick roles of the brief.
 
-- One model does the task. A second one can be set as checker. It has no tools, sees the goal, the actions and the evidence, and runs once when the model says it is done.
-- If the checker finds a gap, the task goes on, at most twice. After that it is reported as unchecked. The checker can never approve an action, and its cost counts toward the limit.
+- One model does the task. A second one can be set as checker, with `[checker]` in the settings file. It has no tools and runs each time the model says it is done, also if nothing was changed, because that can be a false "done" too.
+- It gets the task, handfast's own record of the newest changes, the conversation with the results, the last answer, and the current image if it can see images. Of a long conversation it gets the last 60000 characters. After shortening, the older part is the model's own summary, which is weaker evidence.
+- The checker can be another service, so this data goes there too. Known kinds of secrets are hidden first, but private text from files and pages is not, and an image cannot be cleaned.
+- Only the exact word `CONFIRMED` confirms. Any other answer counts as a gap. If the checker cannot be reached, the task is reported as unchecked, because the work itself is done.
+- The checker never gets the main model's key unless provider and address are the same. With a spending limit, its prices must be set as well.
+- If the checker finds a gap, the task goes on, at most twice. After that it is reported as unchecked. The model is told that the checker can be wrong and cannot give it new tasks. The checker can never approve an action, and its cost counts toward the limit.
 - Reason: a cache belongs to one model, so changing models at each step can cost more than it saves. NVIDIA's NOCA uses a planner, executors and an assessor, but publishes no numbers in the documents we read that show what the split gains. More roles come only if measurements on our tasks support them.
 
 ## 28. MCP tools are found by searching (2026-12-30)

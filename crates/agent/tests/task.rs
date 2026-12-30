@@ -405,3 +405,62 @@ async fn after_a_timeout_it_looks_before_it_repeats() {
     looks.run().await;
     assert_eq!(count(&looks), 2);
 }
+
+#[tokio::test]
+async fn the_checker_catches_a_false_done() {
+    let write = json!({ "path": "made", "content": "password=hunter2" });
+    let script = vec![
+        Step::Say("I wrote the file."),
+        Step::Call("write_file", write),
+        Step::Call("read", json!({ "path": "made" })),
+        Step::Say("Now it is there."),
+    ];
+    let mut setup = setup(Mode::Full, None, script).await;
+    let gap = "No result shows that the file was written.";
+    let checks = vec![Step::Say(gap), Step::Say("CONFIRMED")];
+    let checks = setup.add_checker(true, checks).await;
+    assert_eq!(setup.run().await, Outcome::Done("Now it is there.".into()));
+
+    let checks = checks.lock().unwrap();
+    assert_eq!(checks.len(), 2);
+    let [first, second] = [&checks[0], &checks[1]].map(Value::to_string);
+    assert!(first.contains("the task") && first.contains("I wrote the file."));
+    assert!(first.contains("- none"), "{first}");
+    assert!(second.contains("made: worked"), "{second}");
+    // It has no tools, and does not get what looks like a secret.
+    assert!(checks.iter().all(|check| check.get("tools").is_none()));
+    assert!(second.contains("password=[hidden]") && !second.contains("hunter2"));
+    let requests = setup.requests.lock().unwrap();
+    assert!(requests[1].to_string().contains(gap));
+    // What it used counts too.
+    assert_eq!(setup.log("checker").len(), 2);
+    assert_eq!(setup.log("task")[0]["tokens"]["output"], 60);
+    assert_eq!(setup.log("checked")[1]["outcome"], "confirmed");
+}
+
+#[tokio::test]
+async fn the_checker_corrects_at_most_twice() {
+    // Only the exact word confirms.
+    let answer = "CONFIRMED is not possible, the file is missing.";
+    let mut setup = setup(Mode::Full, None, vec![Step::Say("Done.")]).await;
+    let checks = setup.add_checker(true, vec![Step::Say(answer)]).await;
+    assert_eq!(setup.run().await, Outcome::Unchecked("Done.".into()));
+    assert_eq!(setup.requests.lock().unwrap().len(), 3);
+    assert_eq!(checks.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn without_a_verdict_the_task_is_unchecked() {
+    let mut setup = setup(Mode::Full, None, vec![Step::Say("Done.")]).await;
+    setup.add_checker(true, vec![Step::Error(400)]).await;
+    assert_eq!(setup.run().await, Outcome::Unchecked("Done.".into()));
+    assert_eq!(setup.requests.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_checker_without_prices_reaches_the_limit() {
+    let mut setup = setup(Mode::Full, None, vec![Step::Say("Done.")]).await;
+    setup.add_checker(false, vec![Step::Say("A gap.")]).await;
+    assert!(matches!(setup.run().await, Outcome::GaveUp(_)));
+    assert_eq!(*setup.user.limits.lock().unwrap(), 1);
+}

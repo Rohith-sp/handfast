@@ -18,6 +18,8 @@ const CONTEXT: u32 = 100_000;
 #[serde(deny_unknown_fields, default)]
 pub struct Settings {
     model: ModelSettings,
+    /// A second model that checks the work. Without this part there is none.
+    checker: Option<ModelSettings>,
     limits: Limits,
     modes: ModeSettings,
     browser: BrowserProgram,
@@ -69,6 +71,7 @@ pub struct Chosen {
     pub modes: Modes,
     pub steps: u32,
     pub context: usize,
+    pub checker: Option<Connection>,
 }
 
 impl Settings {
@@ -93,7 +96,10 @@ impl Settings {
 
     /// The variables that hold keys, as far as this file knows them.
     pub fn key_variables(&self) -> Vec<String> {
+        let checker = self.checker.as_ref();
+        let checker = checker.and_then(|checker| checker.key_variable.clone());
         let own = self.model.key_variable.clone();
+        let own = own.into_iter().chain(checker);
         [KEY_VARIABLE.into()].into_iter().chain(own).collect()
     }
 
@@ -151,10 +157,19 @@ impl Settings {
         {
             return Err("prices are only used with a spending limit, so --spend is missing".into());
         }
+        let url = run.url.clone().or(file.url);
+        let limit = run.spend.or(self.limits.spend);
+        let checker = self.checker.as_ref().map(|checker| {
+            // Another service must not get this key.
+            let same = checker.provider.as_ref() == Some(&name) && checker.url == url;
+            checker_connection(checker, same.then_some(key_variable.as_str()), limit)
+                .map_err(|error| format!("[checker] in {}: {error}", path.display()))
+        });
         Ok(Chosen {
+            checker: checker.transpose()?,
             connection: Connection {
                 provider,
-                url: run.url.clone().or(file.url),
+                url,
                 key: std::env::var(&key_variable).ok(),
                 model,
                 images: !run.no_images && file.images.unwrap_or(true),
@@ -180,6 +195,35 @@ impl Settings {
                 .map_or(STEPS, NonZeroU32::get),
         })
     }
+}
+
+/// `shared` names the variable with the key of the main model, if it is for the
+/// same service.
+fn checker_connection(
+    checker: &ModelSettings,
+    shared: Option<&str>,
+    limit: Option<f64>,
+) -> Result<Connection, String> {
+    let checker = checker.clone();
+    if checker.context.is_some() {
+        return Err("context is only for the main model".into());
+    }
+    let name = checker.provider.ok_or("no provider is set")?;
+    let key = checker.key_variable.as_deref().or(shared);
+    Ok(Connection {
+        provider: Provider::from_lower_str(&name)
+            .ok_or_else(|| format!("there is no provider called {name}"))?,
+        url: checker.url,
+        key: key.and_then(|variable| std::env::var(variable).ok()),
+        model: checker.name.ok_or("no name is set")?,
+        images: checker.images.unwrap_or(true),
+        budget: budget(
+            limit,
+            checker.input_price,
+            checker.cached_price,
+            checker.output_price,
+        )?,
+    })
 }
 
 /// A limit that cannot be counted is an error, not a task without a limit.
@@ -290,6 +334,32 @@ mod tests {
         assert!(choose(FILE, "--model big --input-price 1 --output-price 1").is_ok());
         // A provider alone does not say which model.
         assert!(choose(FILE, "--provider gemini").is_err_and(|e| e.contains("--model")));
+    }
+
+    #[test]
+    fn the_checker_gets_no_key_of_another_service() {
+        // Set for every test run by Cargo.
+        let main = FILE.replace("MY_KEY", "CARGO_PKG_NAME");
+        let checker = |lines: &str| choose(&format!("{main}\n[checker]\n{lines}"), "");
+        let priced = "name = \"second\"\ninput_price = 1.0\noutput_price = 1.0";
+        let key = |service: &str| {
+            let chosen = checker(&format!("{service}\n{priced}")).unwrap();
+            chosen.checker.unwrap().key
+        };
+        let url = "url = \"http://127.0.0.1:1/v1\"";
+        assert!(key(&format!("provider = \"openai\"\n{url}")).is_some());
+        assert_eq!(key("provider = \"openai\""), None);
+        assert_eq!(key("provider = \"anthropic\""), None);
+        assert_eq!(key(&format!("provider = \"gemini\"\n{url}")), None);
+        assert!(key("provider = \"anthropic\"\nkey_variable = \"CARGO_PKG_VERSION\"").is_some());
+
+        assert!(choose(FILE, "").unwrap().checker.is_none());
+        let error = |lines: &str| checker(lines).err().unwrap();
+        assert!(error("name = \"second\"").contains("[checker]"));
+        // The limit counts the checker too, so its prices must be known.
+        assert!(error("provider = \"openai\"\nname = \"second\"").contains("price"));
+        let context = format!("provider = \"openai\"\n{priced}\ncontext = 5");
+        assert!(error(&context).contains("context"));
     }
 
     #[test]

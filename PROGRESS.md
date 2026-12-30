@@ -79,7 +79,7 @@ After the exit test, before Phase 3, in this order:
 1. Fix what the baseline shows to be slow. Candidates: safe groups of actions in one answer, and the fixed 300 ms waits. Done when the same five tasks still pass and the numbers before and after are written here.
 2. Settings file and a mode for each tool group, decision 26. Written on 2026-12-30, before the exit test, because it needs no model key. Tests cover all three points. It was done when tests show that an unknown setting is refused, a project cannot supply settings, and no setting turns off the always-ask list.
 3. Shortening long conversations, and looking before repeating an unclear action, decision 25. Written on 2026-12-30 with a scripted model, not tried with a real one. It was done when a scripted task longer than the model's limit finishes, and a command that timed out is not blindly repeated.
-4. Optional checker, decision 27. Done when a scripted false "done" is caught, and two corrections are the most.
+4. Optional checker, decision 27. Written on 2026-12-30 with scripted models, not tried with real ones. It was done when a scripted false "done" is caught, and two corrections are the most.
 
 The exit test needs a model key from the owner, a spending limit, and a yes to use the real screen. CI also runs on the `agent` branch.
 

@@ -4,7 +4,7 @@ use crossterm::{
     event::{self, Event as Input, KeyCode, KeyEventKind, KeyModifiers},
     terminal,
 };
-use handfast_agent::{Event, User};
+use handfast_agent::{Event, User, Verdict};
 use handfast_policy::Request;
 use std::{
     io::{self, IsTerminal, Write},
@@ -137,6 +137,15 @@ impl User for Terminal {
                 println!("\n[model: {:.1} s{tokens}{cost}]", took.as_secs_f64());
             }
             Event::Shortened => println!("[the conversation was shortened]"),
+            Event::Checked(verdict) => match verdict {
+                Verdict::Confirmed => println!("[the checker confirms it]"),
+                Verdict::Gap(gap) => {
+                    println!("[the checker found a gap:]\n{}", indent(gap, SHOWN_LINES));
+                }
+                Verdict::Failed(error) => {
+                    println!("[the checker failed: {}]", clean_line(error));
+                }
+            },
             Event::Said(text) => println!("{}", indent(text, usize::MAX)),
             Event::Doing(action) => println!("> {}", clean_line(&action.to_string())),
             Event::Finished {

@@ -196,6 +196,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         modes,
         steps,
         context,
+        checker,
     } = settings.choose(&run, &file)?;
     let data = folders.data_dir().join("handfast");
     std::fs::create_dir_all(&data)?;
@@ -207,10 +208,12 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         file.clone(),
     ];
 
-    let secrets = connection.key.iter().cloned().collect();
+    let checker_key = checker.as_ref().and_then(|checker| checker.key.as_ref());
+    let secrets = connection.key.iter().chain(checker_key).cloned().collect();
     let audit = Audit::open(&data.join("audit.jsonl"), secrets)?;
     let policy = Policy::new(modes, home.clone(), own, audit)?;
     let model = Model::new(connection)?;
+    let checker = checker.map(Model::new).transpose()?;
     let directory = match run.directory {
         Some(directory) => directory.canonicalize()?,
         None => std::env::current_dir()?,
@@ -222,6 +225,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
     let user = Terminal::new(stop.clone());
     let agent = Agent {
         model: &model,
+        checker: checker.as_ref(),
         policy: &policy,
         user: &user,
         home,
@@ -276,7 +280,7 @@ fn report(outcome: &Outcome) -> ExitCode {
         Outcome::Done(_) => ("Done, and the model looked at the result.".into(), 0),
         Outcome::Answered(_) => ("Nothing was changed.".into(), 0),
         Outcome::Unchecked(_) => (
-            "The model says it is done, but did not check the last change.".into(),
+            "The model says it is done, but that is not confirmed.".into(),
             2,
         ),
         Outcome::GaveUp(reason) => (format!("Not done. {}", terminal::clean(reason)), 1),

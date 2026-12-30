@@ -79,6 +79,7 @@ pub struct Setup {
     /// Of the scripted model.
     pub url: String,
     pub context: usize,
+    pub checker: Option<Model>,
 }
 
 pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Setup {
@@ -125,6 +126,7 @@ pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Set
         requests,
         url,
         context: usize::MAX,
+        checker: None,
     }
 }
 
@@ -132,6 +134,7 @@ impl Setup {
     pub async fn try_run(&self, stop: &CancellationToken) -> handfast_agent::Result<Outcome> {
         let agent = Agent {
             model: &self.model,
+            checker: self.checker.as_ref(),
             policy: &self.policy,
             user: &self.user,
             home: self.home.clone(),
@@ -158,6 +161,26 @@ impl Setup {
             budget: None,
         })
         .unwrap();
+    }
+    /// Adds a checker with its own script, and returns what it is asked.
+    pub async fn add_checker(&mut self, prices: bool, script: Vec<Step>) -> Arc<Mutex<Vec<Value>>> {
+        let requests = Arc::default();
+        let url = serve(script, Arc::clone(&requests)).await;
+        let model = Model::new(Connection {
+            provider: Provider::OpenAI,
+            url: Some(url),
+            key: Some("the-api-key".into()),
+            model: "scripted-checker".into(),
+            images: false,
+            budget: prices.then_some(Budget {
+                input: 1.0,
+                cached: None,
+                output: 1.0,
+                limit: 1.0,
+            }),
+        });
+        self.checker = Some(model.unwrap());
+        requests
     }
     /// What the audit log has about each event of this kind.
     pub fn log(&self, event: &str) -> Vec<Value> {
