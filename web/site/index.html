@@ -44,13 +44,13 @@ nav a:not(.name):hover{background:#ffffff24}
 
 /* Each part is one room. The words behind the mascot move with the page. */
 section{position:relative;overflow-x:clip;padding:0 max(4vw,16px)}
-.room{min-height:128svh;display:grid;align-items:center}
-.in{max-width:1280px;margin:auto;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);pointer-events:none;align-items:center}
+.room{min-height:124svh;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;padding-block:90px 60px}
+.in{max-width:1280px;margin:0 auto;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);pointer-events:none;align-items:center}
 .in>*{position:relative;z-index:2}.in>*:not(.spot),.start>*:not(.spot){pointer-events:auto}
-.spot{height:min(74svh,46vw);pointer-events:none}
+.spot{height:min(62svh,44vw);pointer-events:none}
 .flip>.spot{order:-1}
 .card{padding:clamp(28px,3.4vw,48px);display:grid;gap:16px}
-.giant{position:absolute;z-index:0;left:0;top:9svh;font-size:27vw;line-height:.95;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
+.giant{position:relative;z-index:0;justify-self:start;font-size:min(15vw,26svh);line-height:1.12;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
 
 .hero{min-height:100svh;display:flex;flex-direction:column;padding-top:58px}
 .hero .giant{position:static;font-size:min(16.8vw,40svh);text-align:center;letter-spacing:-.025em;display:flex;justify-content:center;margin:0 -4vw}
@@ -96,7 +96,7 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
 
 @media(max-width:900px){
 .start{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;margin-top:-2vw}.hero .spot{grid-column:1/-1;order:-1;height:min(52svh,86vw)}
-.in{grid-template-columns:minmax(0,1fr);padding-block:12svh 14svh}.in .spot{order:-1;height:min(50svh,86vw)}.room{min-height:0}.giant{font-size:36vw;top:4svh}.hero .giant{font-size:16.8vw}}
+.in{grid-template-columns:minmax(0,1fr);padding:0}.in .spot{order:-1;height:min(50svh,86vw)}.room{min-height:0;padding-block:80px 90px}.giant{font-size:17vw}.hero .giant{font-size:16.8vw}}
 @media(max-width:620px){.start{grid-template-columns:minmax(0,1fr)}nav a.far{display:none}.hero{padding-top:84px}.gloss{border-radius:28px}h1{font-size:28px}}
 @media(prefers-reduced-motion:no-preference){
 .hero .giant b{animation:drop .9s var(--spring) backwards;animation-delay:calc(var(--k)*45ms)}
@@ -134,7 +134,7 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
   </div>
 </section>
 
-<section class="room bold" id="how" data-room="shell"><div class="giant" aria-hidden="true">Shell Shell</div><div class="in">
+<section class="room bold" id="how" data-room="shell"><div class="giant" aria-hidden="true">Shell</div><div class="in">
   <div class="card gloss"><h2>It takes the most reliable way first</h2><p>That is mostly the shell: commands, and reading, moving or editing files. It is quick, exact and easy to check.</p></div>
   <div class="spot"></div>
 </div></section>
@@ -144,12 +144,12 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
   <div class="spot"></div>
 </div></section>
 
-<section class="room bold" data-room="desktop"><div class="giant" aria-hidden="true">Apps Apps</div><div class="in">
+<section class="room bold" data-room="desktop"><div class="giant" aria-hidden="true">Apps</div><div class="in">
   <div class="card gloss"><h2>In apps, it uses the real controls</h2><p>The same names and buttons a screen reader uses. Only when nothing better works does it look at an image of the screen and move the mouse. After each change it looks at the result.</p></div>
   <div class="spot"></div>
 </div></section>
 
-<section class="room" id="safety" data-room="approval"><div class="giant" aria-hidden="true">Wait. Wait.</div><div class="in flip">
+<section class="room" id="safety" data-room="approval"><div class="giant" aria-hidden="true">Wait.</div><div class="in flip">
   <div class="card gloss"><h2>Some things always need your yes</h2>
     <ul class="asks"><li>Payments and purchases</li><li>Sending messages or posting</li><li>Deleting for good</li><li>Entering logins</li><li>Changing security settings</li><li>Installing software</li><li>Anything as administrator</li><li>Running downloaded scripts</li></ul>
     <p>Even in the freest mode. The rules are in the program, not only in what the model is told, and text on a web page or in a file can never approve anything.</p>
@@ -157,13 +157,13 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
   <div class="spot"></div>
 </div></section>
 
-<section class="room" data-room="halt"><div class="giant" aria-hidden="true">Stop. Stop.</div><div class="in">
+<section class="room" data-room="halt"><div class="giant" aria-hidden="true">Stop.</div><div class="in">
   <div class="card gloss"><h2>Stop means stop</h2><p>It has its own way through the program. It has to take effect within half a second, even if the model hangs. Try it on the mascot:</p>
     <button id="halt">Stop</button></div>
   <div class="spot"></div>
 </div></section>
 
-<section class="room" id="meet" data-room="meet"><div class="giant" aria-hidden="true">Hello Hello</div><div class="in flip">
+<section class="room" id="meet" data-room="meet"><div class="giant" aria-hidden="true">Hello</div><div class="in flip">
   <div class="card gloss"><h2>It turns into what it is doing</h2><p id="now" aria-live="polite"></p>
     <fieldset><legend>State</legend><div class="pick" id="states"></div></fieldset>
     <fieldset><legend>Head</legend><div class="pick" id="kinds"></div></fieldset>
@@ -173,7 +173,7 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
   <div class="spot"></div>
 </div></section>
 
-<section class="room" id="built" data-room="built"><div class="giant" aria-hidden="true">So far So far</div><div class="in">
+<section class="room" id="built" data-room="built"><div class="giant" aria-hidden="true">So far</div><div class="in">
   <div class="card gloss"><h2>What is built so far</h2><ul class="built" id="list"></ul></div>
   <div class="spot"></div>
 </div></section>
@@ -267,7 +267,7 @@ Object.values(sections).forEach(e => watch.observe(e));
 const giants = [...document.querySelectorAll('.room .giant')];
 const slide = () => {
   mascot.touched = performance.now(); mascot.wake();
-  if (!calm.matches) giants.forEach((g, k) => { const r = g.parentElement.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), far = g.offsetWidth - innerWidth * .9; g.style.transform = `translateX(${k % 2 ? -far * (1 - q) : -far * q}px)`; });
+  if (!calm.matches) giants.forEach((g, k) => { const r = g.parentElement.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), free = g.parentElement.clientWidth - 2 * g.offsetLeft - g.offsetWidth; g.style.transform = `translateX(${Math.max(0, free) * Math.min(1, Math.max(0, k % 2 ? 1.5 - 2 * q : 2 * q - .5))}px)`; });
 };
 addEventListener('scroll', slide, { passive: true }); addEventListener('resize', slide); document.fonts?.ready.then(slide); slide();
 
