@@ -48,7 +48,7 @@ Still open from Phase 1: window control on GNOME, the untested items above, and 
 
 ## Phase 2: Agent core (in progress, on the `agent` branch)
 
-All five slices are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Next is the exit test.
+Slices 1 to 5 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Next is slice 6, then the exit test.
 
 One commit for each slice, in this order:
 
@@ -57,6 +57,12 @@ One commit for each slice, in this order:
 3. `crates/daemon`: the `handfast` command with approvals, Ctrl-C and SIGTERM. The local server comes in Phase 3.
 4. Desktop tools, tested with a pretend `Desktop`. Open the session only when one is used, so a shell task never shows the permission dialog.
 5. Browser tools with a profile of their own.
+6. Measuring and caching, see decision 25. Not started. Done when:
+   - Each step records model time, tool time, and input, output, cache-read and cache-write tokens.
+   - The scripted server shows that the marks are sent and that the start of the conversation stays the same from step to step.
+   - The budget prices cache reads and writes, with a test for each provider adapter we use.
+   - An unchanged screen sends no second image.
+   - With the real model, cache reads are above zero from the third step on, and a task with several images gives no error 400.
 
 Rules for the later slices. Slice 4 follows them:
 
@@ -65,4 +71,48 @@ Rules for the later slices. Slice 4 follows them:
 - Remove API keys from the environment of commands.
 - Stop within 500 ms: call `release_all` at once and again when the current action returns, send text in small pieces, do not wait for `controls` or `invoke`, and end the whole process tree of a command.
 
+The exit test is also the baseline for speed: write down the time, steps, tokens and cost of all five tasks.
+
+After the exit test, before Phase 3, in this order:
+
+1. Fix what the baseline shows to be slow. Candidates: safe groups of actions in one answer, and the fixed 300 ms waits. Done when the same five tasks still pass and the numbers before and after are written here.
+2. Settings file and a mode for each tool group, decision 26. Done when tests show that an unknown setting is refused, a project cannot supply settings, and no setting turns off the always-ask list.
+3. Shortening long conversations, and looking before repeating an unclear action, decision 25. Done when a scripted task longer than the model's limit finishes, and a command that timed out is not blindly repeated.
+4. Optional checker, decision 27. Done when a scripted false "done" is caught, and two corrections are the most.
+
 The exit test needs a model key from the owner, a spending limit, and a yes to use the real screen. CI also runs on the `agent` branch.
+
+## Phase 3: Local website (planned)
+
+Start with `docs/DESIGN.md`. It settles the shape, palette, type and motion of the signature object. The object follows these real states and nothing else:
+
+| State | Comes from | What the object does |
+|---|---|---|
+| Idle | no task | Slow, almost still. Rendering drops to a few images a second |
+| Thinking | request sent, no answer yet | Folds inward. Streamed text gives it its rhythm |
+| Acting | `Doing` until `Finished` | Reaches outward, with a different gesture for shell, files, browser and desktop |
+| Waiting for approval | an open approval | Freezes and changes to the approval color, while the exact action and target come forward |
+| Done | `Done` | Settles into a solid form, and the evidence appears beside it |
+| Unchecked | `Unchecked` | Settles, but stays visibly open on one side |
+| Failed | `GaveUp` or an error | Loses its structure once, then rests in the danger color |
+| Stopped | `Stopped` | Goes still at once, without an ending animation |
+| Listening | the microphone is on | Follows the real sound level. Only once voice is built |
+
+An answer without changes returns to idle with the text in front. Every state is also shown in words.
+
+Two more ideas for this phase:
+
+- The live task view has a time line drawn from the numbers of slice 6: model time, tool time and cost for each step. The replay of Phase 5 uses the same line.
+- The object does not restart between setup, main screen and a task. It is one continuous scene that can be interrupted at any point.
+
+Done when, besides the exit test in the brief:
+
+- The object holds the limits of decision 29 on the development machine, measured over a whole task.
+- A click or key press shows a reaction within 100 ms, also while the model is working.
+- Stop reacts in the interface at once and takes effect within 500 ms.
+- Reduced motion, no WebGL, keyboard only and small windows were each checked with screenshots.
+
+## Phases 4 and 5 (changes to the brief)
+
+- Phase 4 starts with the video trial of decision 30.
+- Phase 5 uses the MCP design of decision 28. Skills are folders with a readable text file, and are listed in the settings file.

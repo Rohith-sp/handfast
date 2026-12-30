@@ -265,3 +265,53 @@ Tested in Chromium 159 on Fedora, without a window and with one in a virtual X s
 - If handfast is killed with SIGKILL, the browser stays open, and has to be closed before the next task can use it.
 - Some sites refuse automated browsers or ask for proof of being human, such as DuckDuckGo in a test. handfast does not try to get around that.
 - Not built: downloads, uploads, frames, images of a page, dragging, and keys other than Enter.
+
+## 25. Speed: measure first, then cache (2026-12-30)
+
+Nothing here is built yet. Facts come from reading our code, `genai` 0.7.7 and Anthropic's documentation. Gains are estimates until slice 6 measures them.
+
+- Every step records the time of the model and of each tool, and the input, output, cache-read and cache-write tokens. Today only the terminal shows times, and tokens are used only for the budget.
+- Prompt caching is not used today. `genai` can mark single messages, including tool results. Its setting for a whole request marks only the fixed start, so handfast sets its own marks: after the system prompt, before the current image, and on the newest tool results.
+- When a new image arrives, handfast replaces the old one with a line of text. This loses the cache from that place on. The rule stays for now, because old images confuse the model. If the measured cache reads are poor, images are removed several at a time instead.
+- On Claude models with preserved thinking, removing an image makes later thinking blocks invalid, and a request with those blocks can fail with error 400. It is not known whether handfast's history contains such blocks. This must be tested before the exit test if the model is one of these.
+- The budget must price cache reads and writes separately. At Anthropic a read costs 0.1 times the input price and a five-minute write 1.25 times. The `genai` adapter for Anthropic includes both in `prompt_tokens`. Other adapters must be checked.
+- Fewer answers from the model save more than faster tools. The loop already does several calls of one answer in order, so the instructions should ask for safe groups of actions with one look at the end. Reading in parallel saves little and is not planned.
+- The fixed waits of 300 ms after browser and desktop actions stay until they are measured. Without them, handfast could read the page from before the action, or miss that the screen changed. They may become a wait for a seen change. Only pure reads may skip them.
+- An image that is the same as the last one is not sent again. The model gets a line saying so.
+- Long conversations are shortened to a summary of the goal, the verified results with references to their evidence, the current state and what is left. The full text stays on disk.
+- If it is unclear whether an action happened, for example after a timeout, handfast looks at the state before it repeats the action.
+
+## 26. One settings file (2026-12-30)
+
+Not built yet. The owner wants handfast to be fully customizable.
+
+- `settings.toml` in handfast's configuration folder. Options on the command line come first, then environment variables, then the file, then the defaults. An unknown setting is an error that names it. The website edits the same file.
+- It holds: models, spending and step limits, a mode for each group of tools, MCP servers, skill folders, the user's own instructions, shortcuts, and the look. The look covers accent color, motion, quality and sound. A setting is added together with the feature it belongs to, never before.
+- Tool groups are shell, files, browser, desktop and MCP. Each can have one of the four existing modes. `--mode`, or a mode chosen for a task, applies to all groups in that task.
+- No setting can turn off the always-ask list, the blocklist, permits or the audit log.
+- Settings are read only from the user's own folder, never from a project, a skill or a web page. The agent cannot read or change the file. Keys do not belong in it, they go into the keyring.
+- A task keeps the settings it started with. Changing to a stricter mode and stopping work at once.
+
+## 27. One model by default, with an optional checker (2026-12-30)
+
+Not built yet. This replaces the planner, eyes and quick roles of the brief.
+
+- One model does the task. A second one can be set as checker. It has no tools, sees the goal, the actions and the evidence, and runs once when the model says it is done.
+- If the checker finds a gap, the task goes on, at most twice. After that it is reported as unchecked. The checker can never approve an action, and its cost counts toward the limit.
+- Reason: a cache belongs to one model, so changing models at each step can cost more than it saves. NVIDIA's NOCA uses a planner, executors and an assessor, but publishes no numbers in the documents we read that show what the split gains. More roles come only if measurements on our tasks support them.
+
+## 28. MCP tools are found by searching (2026-12-30)
+
+Planned for Phase 5. Adding tools during a task changes the tool list, which loses the whole cache. So the model always has the same two tools: one searches the MCP tools and returns their descriptions, the other calls one. Each call goes through the policy, with the real server, tool and arguments in the approval. A server's claim that a tool only reads is not trusted.
+
+## 29. The website draws with WebGL 2 first (2026-12-30)
+
+Not built yet. WebGPU on Linux was still in progress in Chrome and Firefox in the sources we found, and those are a year old. Fedora is the first target, so the signature object must look complete in WebGL 2. WebGPU may be added if it is measurably better.
+
+- Target: 60 images a second on the Radeon 760M/780M of the development machine, with at most 8 ms of graphics time for each. If it takes longer, quality goes down in steps: lower resolution of the object, then a simpler shader, then a still image. Text and controls are never scaled down.
+- The interface works before the 3D part has loaded, and without it.
+- The object shows only real states, see `PROGRESS.md`. Model answers are streamed from Phase 3 on, because the interface then reacts at once. This hardly makes tasks faster.
+
+## 30. Phone video is decided by a test (2026-12-30)
+
+Phase 4 starts with a trial of H.264 through WebCodecs against JPEG or WebP images, both over the relay. Support is tested on the phone itself, not guessed from its version. Open questions: which H.264 encoder can be used and shipped on Fedora, and the delay on a real mobile network. The delay of WebRTC was not researched. The limits in decision 5 still apply.
