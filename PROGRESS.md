@@ -79,7 +79,7 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 | Task | Date | Result | Whole time | Answers | Tokens in / out | Cost at the paid price |
 |---|---|---|---|---|---|---|
 | File: create a list, change it, check it | 2026-12-30 | done and checked | 80.6 s | 4 | 16105 / 157 | $0.0135 |
-| Shell | open | | | | | |
+| Shell: make a folder, copy a file, prove both are the same | 2026-12-30 | done and checked | 68.7 s | 3 | 12277 / 238 | $0.0108 |
 | Browser | open | | | | | |
 | GUI | open | | | | | |
 | Mixed | open | | | | | |
