@@ -450,8 +450,10 @@ impl<U: User> Agent<'_, U> {
                 let reminder = if cut_off {
                     "(From handfast: your answer was cut off. Make it shorter.)"
                 } else {
-                    "(From handfast: your last change is not checked, or it failed. \
-                     Look at the result with a tool first, or call `give_up`.)"
+                    "(From handfast: this answer does not count yet, because no result has \
+                     shown what your last change did, or it failed. Do not answer again now. \
+                     Call a tool that shows it, such as `read`, `read_page` or \
+                     `look_at_window`, or call `give_up`.)"
                 };
                 chat = chat
                     .append_message(ChatMessage::assistant(text))

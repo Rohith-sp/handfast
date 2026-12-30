@@ -80,7 +80,7 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 |---|---|---|---|---|---|---|
 | File: create a list, change it, check it | 2026-12-30 | done and checked | 80.6 s | 4 | 16105 / 157 | $0.0135 |
 | Shell: make a folder, copy a file, prove both are the same | 2026-12-30 | done and checked | 68.7 s | 3 | 12277 / 238 | $0.0108 |
-| Browser | open | | | | | |
+| Browser: search at Wikipedia by clicking and typing, open the article, find a year | 2026-12-30 | done and checked | 450.3 s | 11 | 58103 / 359 | $0.0479 |
 | GUI | open | | | | | |
 | Mixed | open | | | | | |
 
@@ -88,7 +88,9 @@ Stopping, measured on 2026-12-30 on Linux with the real program in a terminal an
 
 Seen with the real model: a command that works without any output, such as `sleep`, counts as unchecked, so the model spent two more answers and ran a pointless command to prove it. Since then, `sleep` counts as reading, and the result of a silent command says at once that a change should be looked at. The two tasks above were measured before that and before the smaller requests.
 
-The smaller requests were confirmed at Groq on 2026-12-30: the first one had 1829 tokens instead of about 3900. Opening and reading example.com took 5.6 s with 4802 tokens in and 109 out. A search at Wikipedia found and opened the right article, and then failed, because the next request had 7159 tokens and the free plan allows 7000 a minute. handfast now cuts older results in such a case and asks again. That is tested with a scripted model only.
+The smaller requests were confirmed at Groq on 2026-12-30: the first one had 1829 tokens instead of about 3900. Opening and reading example.com took 5.6 s with 4802 tokens in and 109 out. A search at Wikipedia found and opened the right article, and then failed, because the next request had 7159 tokens and the free plan allows 7000 a minute. handfast now cuts older results in such a case and asks again. With that, the same task passed at Groq.
+
+In that run, the model answered twice more without looking, because the reminder did not say what to do. The reminder now names the tools. Links inside the same website are now shown without its name, which leaves more room for text. Both changes came after the numbers in the table.
 
 After the exit test, before Phase 3, in this order:
 

@@ -446,3 +446,41 @@ async fn logins_stay_for_the_next_task() {
     let (_, answers) = finish(&setup).await;
     assert!(site.visited("/form login=yes"), "{answers:#?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a browser"]
+async fn links_are_short_but_approved_in_full() {
+    let site = site().await;
+    let script = vec![site.open("/tricks"), Step::Say("Read.")];
+    let (_, answers) = finish(&browsing(true, script).await).await;
+    let line = answers[0]
+        .lines()
+        .find(|line| line.contains("link \"New tab\""));
+    let line = line.unwrap();
+    assert!(line.contains("link \"New tab\" to /second]"), "{line}");
+    let number: String = line
+        .split("link \"New tab\"")
+        .next()
+        .unwrap()
+        .chars()
+        .rev()
+        .skip(1)
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let number: u32 = number.chars().rev().collect::<String>().parse().unwrap();
+
+    let click = Step::Call("click_in_page", json!({ "element": number }));
+    let script = vec![site.open("/tricks"), click, Step::Say("Read.")];
+    let mut setup = browsing(true, script).await;
+    setup.policy = handfast_policy::Policy::new(
+        Mode::Ask,
+        setup.home.clone(),
+        Vec::new(),
+        handfast_policy::Audit::open(&setup.home.join("log"), Vec::new()).unwrap(),
+    )
+    .unwrap();
+    finish(&setup).await;
+    let asked = setup.user.asked.lock().unwrap();
+    let whole = format!("which leads to {}/second", site.address);
+    assert!(asked.iter().any(|one| one.contains(&whole)), "{asked:?}");
+}

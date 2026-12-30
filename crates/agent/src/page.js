@@ -151,7 +151,11 @@
           }
           const about = describe(node);
           seen.push([numbers.get(node), about]);
-          const link = about.link ? ` to ${tidy(about.link, 200)}` : "";
+          // The first line has the address of the page, so its start is known.
+          // This is only shown. What is approved is always the whole address.
+          const short = about.link?.startsWith(`${location.origin}/`)
+            ? about.link.slice(location.origin.length) : about.link;
+          const link = about.link ? ` to ${tidy(short, 200)}` : "";
           line += ` [${numbers.get(node)} ${about.role} ${JSON.stringify(about.name)}${link}${state(node)}] `;
         }
         if (apart) end();

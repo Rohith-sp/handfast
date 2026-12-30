@@ -41,7 +41,7 @@ async fn an_unchecked_change_is_not_done() {
     )
     .await;
     assert_eq!(setup.run().await, Outcome::Unchecked("Done!".into()));
-    assert!(setup.told().contains("not checked"));
+    assert!(setup.told().contains("does not count yet"));
 }
 
 #[tokio::test]

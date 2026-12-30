@@ -279,7 +279,8 @@ pub fn describe(images: bool, offered: Offered) -> Vec<Tool> {
             "open_page",
             "Opens a web page in handfast's own browser and returns its text, with a number for \
              each link, button and field. It is not the user's own browser, and has \
-             its own logins. After this, you get tools to click, type and choose in pages.",
+             its own logins. Links inside the same website are shown \
+             without its name. After this, you get tools to click, type and choose in pages.",
             json!({
                 "address": text("Starts with https:// or http://."),
                 "new_tab": { "type": "boolean" },
