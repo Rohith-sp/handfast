@@ -244,13 +244,13 @@ class Mascot {
     if (!resting && this.gl && gap < 120) {
       // Fewer pixels and steps on slow computers. The page stays as it is.
       this.slow = mix(this.slow || gap, gap, .05);
-      if (++this.frames > 60 && this.slow > 21 && this.quality < 3) { this.quality++; this.frames = 0; this.slow = 0; }
+      if (++this.frames > 24 && this.slow > 19.5 && this.quality < 3) { this.quality++; this.frames = 0; this.slow = 0; }
     }
     requestAnimationFrame(t => this.tick(t));
   }
   draw() {
     const { canvas, gl } = this, r = canvas.getBoundingClientRect(), b = this.box.getBoundingClientRect();
-    const scale = Math.min(devicePixelRatio || 1, gl ? 1.6 : 2) * (gl ? [1, .75, .55, .4][this.quality] : 1), w = Math.max(1, Math.round(r.width * scale)), h = Math.max(1, Math.round(r.height * scale));
+    const scale = Math.min(devicePixelRatio || 1, gl ? 1.35 : 2) * (gl ? [1, .75, .55, .4][this.quality] : 1), w = Math.max(1, Math.round(r.width * scale)), h = Math.max(1, Math.round(r.height * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     this.unit = Math.min(b.width / 3.9, b.height / 3.5); this.cx = b.left - r.left + b.width / 2; this.cy = b.top - r.top + b.height / 2;
     if (!gl) { this.ctx.clearRect(0, 0, w, h); return flat(this.ctx, this.cx * scale, this.cy * scale, this.unit * 1.62 * scale, { kind: this.kind, color: this.grey > .5 ? '#6d716f' : css(this.acc), eyes: this.eb, puddle: this.fb === 5, ring: this.ring }); }

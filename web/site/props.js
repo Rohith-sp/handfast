@@ -43,7 +43,8 @@ const rooms = {
 const places = [[1, 13, 19, -14, .9], [18, 5, 10, 12, .4], [34, 84, 13, -9, .7], [47, 9, 12, 16, .5], [45, 62, 11, -18, .4], [86, 8, 15, 13, .8], [92, 44, 17, -10, 1], [84, 82, 14, 18, .7], [62, 88, 10, -12, .4], [-2, 78, 20, 12, 1], [66, 20, 8, 20, .3]];
 for (const [name, list] of Object.entries(rooms)) {
   const back = document.createElement('div'); back.className = 'back'; back.setAttribute('aria-hidden', 'true');
-  back.innerHTML = list.split(' ').map((thing, k) => { const [x, y, size, turn, near] = places[k]; return `<i style="left:${x}%;top:${y}%;--size:${size};--turn:${turn}deg;--near:${near};--k:${k}"><b>${things[thing]}</b></i>`; }).join('');
+  const all = list.split(' ').map((thing, k) => { const [x, y, size, turn, near] = places[k]; return [near, `<i style="left:${x}%;top:${y}%;--size:${size};--turn:${turn}deg;--near:${near};--k:${k}"><b>${things[thing]}</b></i>`]; });
+  back.innerHTML = [all.filter(([near]) => near <= .6), all.filter(([near]) => near > .6)].map(sheet => `<div>${sheet.map(([, html]) => html).join('')}</div>`).join('');
   document.querySelector(`[data-room=${name}]`).prepend(back);
 }
 }
