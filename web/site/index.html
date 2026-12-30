@@ -13,7 +13,7 @@
 html{scroll-behavior:smooth;background:var(--world)}
 body{margin:0;color:var(--pearl);font:17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,.giant,.name{font-family:Unbounded,"Arial Black",sans-serif;font-weight:600;letter-spacing:-.04em;margin:0}
-h1,h2{line-height:1.1;text-wrap:balance}h1{font-size:clamp(27px,2.7vw,40px);color:var(--ink)}h2{font-size:clamp(26px,2.9vw,40px)}.bold h2{font-size:clamp(30px,4vw,56px)}.bold p{font-size:19px}
+h1,h2{line-height:1.1;text-wrap:balance}h1{font-size:clamp(22px,min(2.7vw,4.6svh),40px);color:var(--ink)}h2{font-size:clamp(26px,2.9vw,40px)}.bold h2{font-size:clamp(26px,min(3.8vw,7svh),56px)}.bold p{font-size:19px}
 h3{font-size:17px;font-weight:600;margin:0}p{margin:0;text-wrap:pretty;max-width:60ch}
 a{color:inherit;text-underline-offset:.25em}
 :focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:12px}
@@ -44,21 +44,24 @@ nav a:not(.name):hover{background:#ffffff24}
 
 /* Each part is one room. The words behind the mascot move with the page. */
 section{position:relative;overflow-x:clip;padding:0 max(4vw,16px)}
-.room{min-height:124svh;display:grid;grid-template-columns:minmax(0,1fr);align-content:center;padding-block:90px 60px}
-.in{max-width:1280px;margin:0 auto;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);pointer-events:none;align-items:center}
-.in>*{position:relative;z-index:2}.in>*:not(.spot),.start>*:not(.spot){pointer-events:auto}
-.spot{height:min(62svh,44vw);pointer-events:none}
-.flip>.spot{order:-1}
-.card{padding:clamp(28px,3.4vw,48px);display:grid;gap:16px}
-.giant{position:relative;z-index:0;justify-self:start;font-size:min(15vw,26svh);line-height:1.12;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
+.room{height:100svh;min-height:400px;display:grid;align-items:center;padding-block:76px 20px}
+.in{max-width:1280px;margin:0 auto;width:100%;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(20px,4vw,64px);pointer-events:none;align-items:center;height:100%}
+.in.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}
+.side{container-type:inline-size;height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);pointer-events:none}
+.in>.card{z-index:2;pointer-events:auto}.start>*:not(.spot){pointer-events:auto}
+.spot{min-height:0;pointer-events:none}
+.flip>.side{order:-1}
+.card{padding:clamp(24px,2.8vw,42px);display:grid;gap:14px}
+.pair{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 28px;align-items:start}
+.giant{position:relative;z-index:0;width:max-content;font-size:min(19cqw,22svh);line-height:1.12;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
 
-.hero{min-height:100svh;display:flex;flex-direction:column;padding-top:58px}
-.hero .giant{position:static;font-size:min(16.8vw,40svh);text-align:center;letter-spacing:-.025em;display:flex;justify-content:center;margin:0 -4vw}
+.hero{height:100svh;min-height:520px;display:flex;flex-direction:column;padding-top:58px}
+.hero .giant{position:static;width:auto;font-size:min(16.8vw,31svh);text-align:center;letter-spacing:-.025em;display:flex;justify-content:center;margin:0 -4vw}
 .giant b{font-weight:inherit;display:inline-block;transform-origin:50% 88%;transition:transform .75s var(--spring)}
-.start{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1440px;width:100%;margin:-6vw auto 0;padding-bottom:28px;pointer-events:none}
+.start{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1440px;width:100%;margin:-1vw auto 0;padding-bottom:28px;pointer-events:none}
 .start>*{position:relative;z-index:2}
 .words{display:grid;gap:16px;justify-items:start;color:var(--ink)}.words p{font-size:17px;max-width:44ch}
-.hero .spot{height:min(68svh,46vw);align-self:end}
+.hero .spot{align-self:stretch;margin-top:-3vw}
 .panel{padding:26px 22px 20px;display:grid;gap:12px}
 #log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;min-height:74px;align-content:start}
 #log li{animation:pop .5s var(--spring)}#log li:not(:last-child){color:#98a1a4}
@@ -69,7 +72,7 @@ section{position:relative;overflow-x:clip;padding:0 max(4vw,16px)}
 
 .asks{list-style:none;margin:4px 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .asks li{background:#ffab1a;color:var(--ink);font-weight:600;border-radius:99px;padding:8px 16px;transition:transform .6s var(--spring)}.asks li:hover{transform:scale(1.1,.88) rotate(-2deg)}
-dl{margin:4px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 20px}dt{font-weight:600}dd{margin:0;color:var(--quiet)}
+dl{margin:4px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);gap:6px 16px}dt{font-weight:600}dd{margin:0;color:var(--quiet)}
 #halt{width:clamp(150px,15vw,210px);aspect-ratio:1;border-radius:50%;font:600 clamp(24px,2.4vw,34px)/1 Unbounded,"Arial Black",sans-serif;background:radial-gradient(circle at 36% 24%,#ff8d80,#f0352b 46%,#a5150f);color:#fff;box-shadow:inset 0 3px 3px #fff9,inset 0 -12px 22px #0005,0 12px 0 #5d0d09,0 26px 34px #000a;margin:8px 0 16px}
 #halt:active{transform:translateY(10px) scale(.98)}#halt.off{background:radial-gradient(circle at 36% 24%,#fff,#b7bdbc 50%,#7c8483);color:var(--ink);box-shadow:inset 0 3px 3px #fff,0 3px 0 #4a5050,0 12px 20px #0008}
 
@@ -82,11 +85,11 @@ fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bot
 .pick input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
 .pick .dot,.pick label:hover .dot{width:44px;padding:0;background:radial-gradient(circle at 34% 26%,#fff9,transparent 42%),var(--c)}
 .pick input:checked+.dot{background:radial-gradient(circle at 34% 26%,#fff9,transparent 42%),var(--c);box-shadow:0 0 0 3px var(--ink),0 0 0 6px var(--pearl);transform:scale(.88)}
-#now{color:var(--pearl);font-weight:600;min-height:3em}
+#now{color:var(--pearl);font-weight:600;min-height:1.5em}
 input[type=range]{width:100%;height:44px;accent-color:var(--pearl);margin:0}
 
 .built{list-style:none;padding:0;margin:8px 0 0}
-.built li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;border-top:1px solid #ffffff24}
+.built li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;padding:9px 0;border-top:1px solid #ffffff24}
 .built b{font-weight:600}.built li p{grid-column:1/-1;font-size:15px}
 .built i{font-style:normal;color:var(--world);font-weight:600}.built .no{color:var(--quiet);font-weight:400}
 .drip{display:block;width:100%;height:clamp(70px,11vw,160px);position:relative;z-index:2;margin-bottom:-1px}
@@ -94,10 +97,14 @@ footer{position:relative;z-index:2;background:var(--ink);padding:16px max(4vw,16
 footer div{max-width:1280px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}
 footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:inline-flex;align-items:center}
 
-@media(max-width:900px){
-.start{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;margin-top:-2vw}.hero .spot{grid-column:1/-1;order:-1;height:min(52svh,86vw)}
-.in{grid-template-columns:minmax(0,1fr);padding:0}.in .spot{order:-1;height:min(50svh,86vw)}.room{min-height:0;padding-block:80px 90px}.giant{font-size:17vw}.hero .giant{font-size:16.8vw}}
-@media(max-width:620px){.start{grid-template-columns:minmax(0,1fr)}nav a.far{display:none}.hero{padding-top:84px}.gloss{border-radius:28px}h1{font-size:28px}}
+@media(min-width:681px) and (max-height:760px){.card{gap:9px;padding:22px 26px}.card .pick span{min-height:38px;padding-block:5px}.card .pick .dot{width:38px}.card input[type=range]{height:28px}.asks{gap:6px}.asks li{padding-block:6px}.built li{padding:6px 0}#halt{width:140px}}
+@media(max-width:900px){.in{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}.in.flip{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr)}.start{grid-template:"spot spot" minmax(0,1fr) "words panel" auto/minmax(0,1fr) minmax(0,1fr)}.hero .spot{grid-area:spot;margin:0}.words p{font-size:16px}}
+@media(max-width:680px){
+nav a.far{display:none}.gloss{border-radius:28px}h1{font-size:27px}
+.hero{height:auto;padding-top:78px}.start{grid-template:"spot" 40svh "words" auto "panel" auto/minmax(0,1fr)}
+.room{height:auto;min-height:0;padding-block:78px 48px}.in,.in.flip{grid-template-columns:minmax(0,1fr);height:auto}.side{order:-1;height:auto;grid-template-rows:auto 34svh}
+dl{grid-template-columns:auto minmax(0,1fr)}.pair{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:681px){html{scroll-snap-type:y proximity}section{scroll-snap-align:start}}
 @media(prefers-reduced-motion:no-preference){
 .hero .giant b{animation:drop .9s var(--spring) backwards;animation-delay:calc(var(--k)*45ms)}
 @keyframes drop{from{transform:translateY(-60vh) scale(.7,1.5)}}
@@ -118,7 +125,7 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
 <main>
 <section class="hero" id="top" data-room="hero">
   <div class="giant" aria-hidden="true"><b style="--k:0">h</b><b style="--k:1">a</b><b style="--k:2">n</b><b style="--k:3">d</b><b style="--k:4">f</b><b style="--k:5">a</b><b style="--k:6">s</b><b style="--k:7">t</b></div>
-  <div class="start">
+  <div class="start" id="start">
     <div class="words">
       <h1>Tell your computer what to do. Keep a hand on it.</h1>
       <p>handfast is an open-source desktop agent. It uses the model you choose and asks before anything risky. It is in early development, so there is nothing to install yet.</p>
@@ -134,48 +141,48 @@ footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:i
   </div>
 </section>
 
-<section class="room bold" id="how" data-room="shell"><div class="giant" aria-hidden="true">Shell</div><div class="in">
+<section class="room bold" id="how" data-room="shell"><div class="in">
   <div class="card gloss"><h2>It takes the most reliable way first</h2><p>That is mostly the shell: commands, and reading, moving or editing files. It is quick, exact and easy to check.</p></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Shell</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room bold" data-room="browser"><div class="giant" aria-hidden="true">Browser</div><div class="in flip">
+<section class="room bold" data-room="browser"><div class="in flip">
   <div class="card gloss"><h2>On the web, it reads the page itself</h2><p>It works with links, buttons and forms by name, in a browser profile of its own that is separate from yours.</p></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Browser</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room bold" data-room="desktop"><div class="giant" aria-hidden="true">Apps</div><div class="in">
+<section class="room bold" data-room="desktop"><div class="in">
   <div class="card gloss"><h2>In apps, it uses the real controls</h2><p>The same names and buttons a screen reader uses. Only when nothing better works does it look at an image of the screen and move the mouse. After each change it looks at the result.</p></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Apps</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room" id="safety" data-room="approval"><div class="giant" aria-hidden="true">Wait.</div><div class="in flip">
+<section class="room" id="safety" data-room="approval"><div class="in flip">
   <div class="card gloss"><h2>Some things always need your yes</h2>
     <ul class="asks"><li>Payments and purchases</li><li>Sending messages or posting</li><li>Deleting for good</li><li>Entering logins</li><li>Changing security settings</li><li>Installing software</li><li>Anything as administrator</li><li>Running downloaded scripts</li></ul>
     <p>Even in the freest mode. The rules are in the program, not only in what the model is told, and text on a web page or in a file can never approve anything.</p>
     <dl><dt>Watch</dt><dd>reads and answers</dd><dt>Ask</dt><dd>asks before every change</dd><dt>Auto</dt><dd>asks before risky changes</dd><dt>Full</dt><dd>asks only for the list above</dd></dl></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Wait.</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room" data-room="halt"><div class="giant" aria-hidden="true">Stop.</div><div class="in">
+<section class="room" data-room="halt"><div class="in">
   <div class="card gloss"><h2>Stop means stop</h2><p>It has its own way through the program. It has to take effect within half a second, even if the model hangs. Try it on the mascot:</p>
     <button id="halt">Stop</button></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Stop.</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room" id="meet" data-room="meet"><div class="giant" aria-hidden="true">Hello</div><div class="in flip">
+<section class="room" id="meet" data-room="meet"><div class="in flip">
   <div class="card gloss"><h2>It turns into what it is doing</h2><p id="now" aria-live="polite"></p>
     <fieldset><legend>State</legend><div class="pick" id="states"></div></fieldset>
-    <fieldset><legend>Head</legend><div class="pick" id="kinds"></div></fieldset>
-    <fieldset><legend>Color</legend><div class="pick" id="colors"></div></fieldset>
+    <div class="pair"><fieldset><legend>Head</legend><div class="pick" id="kinds"></div></fieldset>
+    <fieldset><legend>Color</legend><div class="pick" id="colors"></div></fieldset></div>
     <div><label for="lively"><b>Liveliness</b></label><input type="range" id="lively" min="0" max="1.6" step=".1" value="1"></div>
     <p>Poke it or stretch it. It is only play: touching it never starts, approves or changes a task.</p></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">Hello</div><div class="spot"></div></div>
 </div></section>
 
-<section class="room" id="built" data-room="built"><div class="giant" aria-hidden="true">So far</div><div class="in">
+<section class="room" id="built" data-room="built"><div class="in">
   <div class="card gloss"><h2>What is built so far</h2><ul class="built" id="list"></ul></div>
-  <div class="spot"></div>
+  <div class="side"><div class="giant" aria-hidden="true">So far</div><div class="spot"></div></div>
 </div></section>
 </main>
 <svg class="drip" viewBox="0 0 1200 140" preserveAspectRatio="none" aria-hidden="true"><path fill="#07090b" d="M0 140V62C70 62 76 18 128 18s58 66 118 66 52-34 104-34 66 52 128 52S560 6 632 6s78 88 146 88 62-40 118-40 58 30 108 30 60-58 112-58 46 38 84 38v76z"/></svg>
@@ -267,9 +274,19 @@ Object.values(sections).forEach(e => watch.observe(e));
 const giants = [...document.querySelectorAll('.room .giant')];
 const slide = () => {
   mascot.touched = performance.now(); mascot.wake();
-  if (!calm.matches) giants.forEach((g, k) => { const r = g.parentElement.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), free = g.parentElement.clientWidth - 2 * g.offsetLeft - g.offsetWidth; g.style.transform = `translateX(${Math.max(0, free) * Math.min(1, Math.max(0, k % 2 ? 1.5 - 2 * q : 2 * q - .5))}px)`; });
+  if (!calm.matches) giants.forEach((g, k) => { const r = g.closest('section').getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), free = g.parentElement.clientWidth - g.offsetWidth; g.style.transform = `translateX(${Math.max(0, free) * Math.min(1, Math.max(0, k % 2 ? 1.5 - 2 * q : 2 * q - .5))}px)`; });
 };
-addEventListener('scroll', slide, { passive: true }); addEventListener('resize', slide); document.fonts?.ready.then(slide); slide();
+// Beside the mascot, every card fits the height of the window.
+const cards = [...document.querySelectorAll('.card, .hero .panel, .hero .words')], wide = matchMedia('(min-width: 681px)');
+const fit = () => {
+  for (const card of cards) {
+    card.style.zoom = 1; if (!wide.matches) continue;
+    const room = card.closest('section'), top = $('start').offsetTop, space = card.matches('.card') ? room.clientHeight - 100 : (room.clientHeight - top - 34) * (innerWidth > 900 ? 1 : .66);
+    for (let k = 0; k < 3 && card.offsetHeight * card.style.zoom > space; k++) card.style.zoom = Math.max(.6, card.style.zoom * space / (card.offsetHeight * card.style.zoom));
+  }
+  slide();
+};
+addEventListener('scroll', slide, { passive: true }); addEventListener('resize', fit); document.fonts?.ready.then(fit); fit();
 
 // The letters duck under the pointer, and the light on the black follows it.
 const letters = [...document.querySelectorAll('.hero .giant b')];
@@ -301,7 +318,7 @@ $('play').addEventListener('click', async () => {
   await step('shell', 'Listed 24 scans, 3 of them twice', 2400);
   await step('files', 'Renaming 21 scans by date', 3200);
   if (me !== run) return;
-  show('approval', 'hero'); say('Waiting for your answer'); $('ask').hidden = false; if (at === 'hero') $('stop').scrollIntoView({ block: 'nearest' });
+  show('approval', 'hero'); say('Waiting for your answer'); $('ask').hidden = false; fit(); if (at === 'hero') $('stop').scrollIntoView({ block: 'nearest' });
   const yes = await new Promise(r => { answer = r; });
   if (me !== run) return;
   $('ask').hidden = true; $('play').focus({ preventScroll: true });

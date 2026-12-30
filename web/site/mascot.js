@@ -97,7 +97,7 @@ void main(){
   vec3 c=acc*mix(.82,1.06,smoothstep(-1.6,1.6,uv.y)); float al=disc;
   float under=exp(-pow(length((uv-vec2(0.,-1.12+hop*.05))/vec2(1.05-hop*.3,.13)),2.)); c*=1.-.55*under*disc; if(ring<.5){ c=vec3(0.); al=.38*under; }
   vec3 ro=vec3(0.,0.,7.), rd=normalize(vec3(uv,-7.));
-  if(length(max(abs(uv)-vec2(1.95,1.65),0.))<.001){
+  if(length(max(abs(uv)-vec2(2.05,2.5),0.))<.001){
     float z=4.7,near=1e3; bool hit=false; vec3 p;
     for(int i=0;i<STEPS;i++){ p=ro+rd*z; float d=map(p); near=min(near,d); if(d<.0016){hit=true;break;} z+=d; if(z>9.2)break; }
     float cover=hit?1.:smoothstep(px*1.3,0.,near);
@@ -236,7 +236,7 @@ class Mascot {
     if (resting && time - this.time < 30) return void requestAnimationFrame(t => this.tick(t));
     const gap = time - this.time; this.time = time;
     if (!this.visible || document.hidden || this.lost) { this.running = false; return; }
-    this.before?.(clamp(gap / 1000, .001, .05));
+    this.before?.(clamp(gap / 1000, .001, .3));
     for (let left = clamp(gap / 1000, .001, .05); left > 0; left -= .012) this.advance(Math.min(left, .012));
     this.draw();
     // Nothing moves any more, so nothing is drawn.
@@ -262,7 +262,7 @@ class Mascot {
     gl.uniform2fv(u.look, this.look); gl.uniform2fv(u.lean, this.lean); gl.uniform3f(u.pull, this.pull[0], this.pull[1], 0);
     gl.uniform4fv(u.hl, this.hands.slice(0, 4)); gl.uniform4fv(u.hr, this.hands.slice(4));
     // Only the square around it needs work.
-    const half = this.unit * 1.98 * scale, x = Math.max(0, Math.floor(this.cx * scale - half)), y = Math.max(0, Math.floor(h - this.cy * scale - half));
+    const half = this.unit * 2.55 * scale, x = Math.max(0, Math.floor(this.cx * scale - half)), y = Math.max(0, Math.floor(h - this.cy * scale - half));
     gl.disable(gl.SCISSOR_TEST); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, y, Math.ceil(half * 2), Math.ceil(half * 2));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
