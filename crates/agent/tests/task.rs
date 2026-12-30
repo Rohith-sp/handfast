@@ -464,3 +464,15 @@ async fn a_checker_without_prices_reaches_the_limit() {
     assert!(matches!(setup.run().await, Outcome::GaveUp(_)));
     assert_eq!(*setup.user.limits.lock().unwrap(), 1);
 }
+
+#[tokio::test]
+async fn it_waits_as_long_as_the_provider_says() {
+    let busy = || Step::Busy(0);
+    let script = vec![busy(), busy(), busy(), Step::Say("ok")];
+    let short = setup(Mode::Auto, None, script).await;
+    assert_eq!(short.run().await, Outcome::Answered("ok".into()));
+    // But not for hours.
+    let long = setup(Mode::Auto, None, vec![Step::Busy(3600)]).await;
+    assert!(long.try_run(&CancellationToken::new()).await.is_err());
+    assert_eq!(long.requests.lock().unwrap().len(), 1);
+}

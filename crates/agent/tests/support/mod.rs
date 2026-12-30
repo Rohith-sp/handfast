@@ -29,6 +29,8 @@ pub enum Step {
     /// Several calls in one answer.
     Calls(Vec<(&'static str, Value)>),
     Error(u16),
+    /// Too many requests, with how many seconds to wait.
+    Busy(u32),
     Hang,
 }
 
@@ -265,6 +267,10 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
             } else {
                 script[(number - summaries - 1).min(script.len() - 1)].clone()
             };
+            let wait = match step {
+                Step::Busy(seconds) => format!("retry-after: {seconds}\r\n"),
+                _ => String::new(),
+            };
             let (status, message) = match step {
                 Step::Hang => {
                     tokio::spawn(async move {
@@ -274,6 +280,7 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
                     continue;
                 }
                 Step::Error(status) => (status, json!({})),
+                Step::Busy(_) => (429, json!({})),
                 Step::Say(text) => (200, json!({ "role": "assistant", "content": text })),
                 Step::Call(name, arguments) => (200, calls(number, &[(name, arguments)])),
                 Step::Calls(all) => (200, calls(number, &all)),
@@ -296,7 +303,7 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
             }
             .to_string();
             let head = format!(
-                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
+                "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n{wait}\
                  content-length: {}\r\nconnection: close\r\n\r\n",
                 body.len()
             );

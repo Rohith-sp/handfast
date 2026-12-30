@@ -15,6 +15,10 @@ use std::time::Duration;
 const ANSWER_TIME: Duration = Duration::from_secs(300);
 /// Pauses before trying again after an error that may go away.
 const RETRIES: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(5)];
+/// How often to wait for one answer as long as the provider says, and the
+/// longest of these waits. A used up day would take hours.
+const MOST_WAITS: u32 = 5;
+const LONGEST_WAIT: Duration = Duration::from_secs(60);
 /// Errors can contain the whole request.
 const LONGEST_ERROR: usize = 600;
 
@@ -156,6 +160,7 @@ impl Model {
         chat: &ChatRequest,
     ) -> std::result::Result<ChatResponse, String> {
         let mut pauses = RETRIES.iter();
+        let mut waits = 0;
         loop {
             let answer = self.client.exec_chat(&self.name, chat.clone(), None);
             let error = match tokio::time::timeout(ANSWER_TIME, answer).await {
@@ -163,12 +168,35 @@ impl Model {
                 Ok(Err(error)) => error,
                 Err(_) => return Err("the model did not answer in time".into()),
             };
-            match pauses.next() {
-                Some(pause) if may_go_away(&error) => tokio::time::sleep(*pause).await,
-                _ => return Err(explain(&error)),
+            let pause = match told_to_wait(&error) {
+                Some(wait) => {
+                    waits += 1;
+                    // It counts whole seconds, so it can be a little too short.
+                    (waits <= MOST_WAITS && wait <= LONGEST_WAIT)
+                        .then(|| wait + Duration::from_secs(1))
+                }
+                None if may_go_away(&error) => pauses.next().copied(),
+                None => None,
+            };
+            match pause {
+                Some(pause) => tokio::time::sleep(pause).await,
+                None => return Err(explain(&error)),
             }
         }
     }
+}
+
+/// How long the provider wants a pause, for example because of a limit for each
+/// minute.
+fn told_to_wait(error: &genai::Error) -> Option<Duration> {
+    let genai::Error::WebModelCall { webc_error, .. } = error else {
+        return None;
+    };
+    if !matches!(webc_error.status()?.as_u16(), 429 | 503) {
+        return None;
+    }
+    let seconds = webc_error.headers()?.get("retry-after")?.to_str().ok()?;
+    seconds.trim().parse().ok().map(Duration::from_secs)
 }
 
 fn may_go_away(error: &genai::Error) -> bool {
