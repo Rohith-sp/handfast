@@ -22,8 +22,9 @@ const STOP_TIME: Duration = Duration::from_secs(2);
 /// The longest wait for work on the desktop that has not ended. If the session
 /// is not closed, accessibility stays on for the whole desktop.
 const CLOSE_TIME: Duration = Duration::from_secs(6);
-/// How long the browser may take to save new logins at the end.
-const BROWSER_TIME: Duration = Duration::from_secs(3);
+/// How long the browser may take to save new logins at the end. On Windows, the
+/// first start of a new profile needed more than 3 seconds.
+const BROWSER_TIME: Duration = Duration::from_secs(10);
 
 #[derive(Parser)]
 #[command(version, about = "An open-source desktop agent")]

@@ -35,6 +35,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      # Temporary, to find out why a refused download is not reported on Windows.
+      - if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: node .github/probe.mjs
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo test -p handfast-agent --lib --locked -- --ignored

@@ -173,7 +173,7 @@ fn answers(setup: &Setup) -> Vec<String> {
 async fn finish(setup: &Setup) -> (Outcome, Vec<String>) {
     let outcome = setup.run().await;
     let started = std::time::Instant::now();
-    let ended = setup.browser.close(Duration::from_secs(3)).await;
+    let ended = setup.browser.close(Duration::from_secs(10)).await;
     println!(
         "The browser ended by itself: {ended}, after {:?}",
         started.elapsed()
