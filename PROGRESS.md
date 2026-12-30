@@ -85,19 +85,19 @@ The exit test needs a model key from the owner, a spending limit, and a yes to u
 
 ## Phase 3: Local website (planned)
 
-Start with `docs/DESIGN.md`. It settles the shape, palette, type and motion of the mascot, a living ribbon, see decision 31. Before the real interface, build it alone on a test page with every state and show it to the owner. Its state always comes from this table:
+Start with `docs/DESIGN.md`. It settles the shape, palette, type and motion of the mascot, a drop of black ink with two hands, see decision 31. A test page with every state except listening is in `web/site`. The owner rejected the first version, a ribbon, and has not judged this one yet. Its state always comes from this table:
 
-| State | Comes from | What the ribbon does |
+| State | Comes from | What the mascot does |
 |---|---|---|
-| Idle | no task | Lies in a loose loop and breathes slowly. Looks toward the pointer now and then. Rendering drops to a few images a second when nothing happens |
-| Thinking | request sent, no answer yet | Folds through itself, as if trying out knots. Streamed text gives it its rhythm |
-| Acting | `Doing` until `Finished` | One end reaches out and works, with a different gesture for shell, files, browser and desktop |
-| Waiting for approval | an open approval | Freezes in the approval color and holds out an open knot, next to the exact action and target |
-| Done | `Done` | Pulls into a finished knot, and the evidence appears beside it |
-| Unchecked | `Unchecked` | Ties the knot, but one end stays loose |
-| Failed | `GaveUp` or an error | Comes undone once, then rests in the danger color |
-| Stopped | `Stopped` | Goes slack at once, without an ending animation |
-| Listening | the microphone is on | Ripples with the real sound level. Only once voice is built |
+| Idle | no task | Is itself, breathes and looks at the pointer. Fewer images a second when nothing happens |
+| Thinking | request sent, no answer yet | Looks up, a hand at its chin, while drops of ink circle its head |
+| Acting | `Doing` until `Finished` | Becomes a terminal and types, a stack of papers, a globe with its hands in orbit, or the pointer |
+| Waiting for approval | an open approval | Turns amber, opens its eyes wide, holds up one hand and stays still, next to the exact action and target |
+| Done | `Done` | Jumps once, smiles with its eyes and gives a thumbs up, and the evidence appears beside it |
+| Unchecked | `Unchecked` | One eye narrow, a hand at its chin |
+| Failed | `GaveUp` or an error | Turns red and melts into a puddle with crossed-out eyes |
+| Stopped | `Stopped` | Turns grey and shuts its eyes at once, without an ending animation |
+| Listening | the microphone is on | Moves with the real sound level. Only once voice is built, not on the test page |
 
 An answer without changes returns to idle with the text in front. Every state is also shown in words.
 
