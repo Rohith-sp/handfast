@@ -81,8 +81,10 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 | File: create a list, change it, check it | 2026-12-30 | done and checked | 80.6 s | 4 | 16105 / 157 | $0.0135 |
 | Shell: make a folder, copy a file, prove both are the same | 2026-12-30 | done and checked | 68.7 s | 3 | 12277 / 238 | $0.0108 |
 | Browser: search at Wikipedia by clicking and typing, open the article, find a year | 2026-12-30 | done and checked | 450.3 s | 11 | 58103 / 359 | $0.0479 |
-| GUI | open | | | | | |
+| GUI: 12 × 34 in KCalc on the real KDE desktop, without images | 2026-12-31 | **wrong**: said 420, not 408 | 378.8 s | 11 | 50893 / 832 | $0.0440 |
 | Mixed | open | | | | | |
+
+The GUI task failed although every action worked. The model pressed "Five" in place of "Four", which are next to each other in the list, and then reported the result without noticing. The approval had shown "Five" too. The list itself was right, checked with KCalc on a virtual screen. handfast only answered "Sent" and repeated the list of windows. It now names what was used and shows which values changed, so a wrong button is visible at once, and repeats the windows only if they changed. The task has to be run again.
 
 Stopping, measured on 2026-12-30 on Linux with the real program in a terminal and a scripted model: after Ctrl-C during `sleep`, handfast said "Stopped." and had ended within 5 ms in five of five runs, and the command was gone. Closing the terminal during a question used to leave handfast running with a busy processor core. It now ends within 5 ms too. Stopping during browser and desktop tasks with a real model is still open.
 

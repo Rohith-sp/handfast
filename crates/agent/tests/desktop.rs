@@ -161,6 +161,11 @@ impl Desktop for Pretend {
         })
     }
     fn invoke(&self, control: &str, action: &str) -> Result<()> {
+        for one in self.controls.lock().unwrap().iter_mut() {
+            if one.role == "status" {
+                one.value = Some(format!("{control} was used"));
+            }
+        }
         self.write(format!("{action} {control}"))
     }
 }
@@ -558,4 +563,26 @@ async fn a_late_image_keeps_the_cache_before_the_old_one() {
         assert!(now.iter().any(|part| then.contains(part)), "{now:#?}");
         assert!(pair[1].to_string().matches("cache_control").count() <= 4);
     }
+}
+
+#[tokio::test]
+async fn the_model_sees_what_it_pressed_and_what_changed() {
+    let desktop = Arc::new(Pretend::new());
+    let status = control("c3", "status", "Line");
+    desktop.controls.lock().unwrap().push(status);
+    let script = vec![
+        list(),
+        call("look_at_window", json!({ "window": 1 })),
+        call("use_control", json!({ "control": 4, "action": "Press" })),
+        Step::Say("ok"),
+    ];
+    let setup = on(&desktop, Mode::Full, script).await;
+    setup.run().await;
+    let requests = setup.requests.lock().unwrap();
+    let messages = requests[3]["messages"].as_array().unwrap();
+    let told = messages.last().unwrap()["content"].as_str().unwrap();
+    assert!(told.contains("push button \"Bold\""), "{told}");
+    assert!(told.contains("status \"Line\" = \"c2 was used\""), "{told}");
+    // The model has this list already.
+    assert!(!told.contains("Windows from front"), "{told}");
 }

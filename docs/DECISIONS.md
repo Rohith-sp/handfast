@@ -243,6 +243,7 @@ Tested with a pretend `Desktop` and in a virtual X server, not on a real screen 
 - At the end the session is closed before the program exits, with a limit of 6 seconds, so that accessibility is turned off again.
 - Images are shrunk to at most 1568 pixels on the longer side and 1568 squares of 28 pixels, the limits of Claude's standard resolution on 2026-12-29, and sent as PNG. A provider that shrinks them further would make clicks miss. This was not checked for others. Only the newest one stays in the conversation. They go to the model's provider with everything else that is on the screen.
 - `--no-images` is for models that cannot see. They get no images and cannot click.
+- After an input, the model gets the name of what was used and the new values of controls that it has seen in this window, at most five. This makes mistakes visible, but it does not count as checked. The list of windows follows only if it changed.
 - After an input that failed, the other inputs in the same answer are not done.
 - On Linux an app can be started with `setsid -f` in a command. It then keeps running after the command and after a stop.
 - Not built: dragging, the clipboard, and starting apps on Windows and macOS.

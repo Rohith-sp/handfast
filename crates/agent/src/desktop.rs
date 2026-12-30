@@ -28,6 +28,9 @@ const LONGEST_TEXT: usize = 4000;
 /// Longest description of a window's controls, in bytes.
 const LONGEST_LIST: usize = 24_000;
 const LONGEST_VALUE: usize = 2000;
+/// What is told about changes after an input: how many, and how much of each.
+const MOST_CHANGES: usize = 5;
+const LONGEST_CHANGE: usize = 200;
 const MOST_SCROLLING: i32 = 50;
 
 /// Opens the desktop session. This can show a permission dialog.
@@ -49,6 +52,8 @@ struct State {
     /// Why there is no session, and none will be opened again.
     ended: Option<String>,
     windows: Vec<(u32, Window)>,
+    /// The last list of windows that the model got.
+    told: String,
     /// Each with its number and the number of its window.
     controls: Vec<(u32, u32, Control)>,
     shot: Option<Shot>,
@@ -468,6 +473,7 @@ impl Work<'_> {
                 self.see_controls(&target, *window).map(Into::into)
             }
             (action, call) => {
+                let what = action.to_string();
                 let result = self.input(action, call);
                 let mut state = self.session.state();
                 state.last_input = Some(Instant::now());
@@ -476,10 +482,17 @@ impl Work<'_> {
                 let _ = self.settle();
                 // Titles change with the input, for example to show that a file
                 // is not saved. The next input needs the new one.
-                self.see_windows()
-                    .map(|list| format!("Sent. This does not show yet whether it worked.\n{list}"))
-                    .or_else(|_| Ok("Sent. This does not show yet whether it worked.".into()))
-                    .map(Into::into)
+                let told = self.session.state().told.clone();
+                let mut text = format!("Sent: {what}.");
+                text.push_str(&self.changes(call));
+                text.push_str("\nThis alone does not prove that it worked.");
+                if let Ok(list) = self.see_windows()
+                    && list != told
+                {
+                    text.push('\n');
+                    text.push_str(&list);
+                }
+                Ok(text.into())
             }
         }
     }
@@ -630,7 +643,69 @@ impl Work<'_> {
         let windows = self.desktop.windows().map_err(self.explain())?;
         let mut state = self.session.state();
         state.remember(windows);
-        Ok(state.list())
+        state.told = state.list();
+        Ok(state.told.clone())
+    }
+
+    /// Which of the controls that the model knows have another value after an
+    /// input. A wrong button or key is then noticed at once.
+    fn changes(&self, call: &Do) -> String {
+        let (window, id) = {
+            let state = self.session.state();
+            let window = match call {
+                Do::UseControl { control, .. } => {
+                    let known = state.controls.iter().find(|(number, ..)| number == control);
+                    known.map(|(_, window, _)| *window)
+                }
+                Do::TypeText { window, .. }
+                | Do::PressKeys { window, .. }
+                | Do::Scroll { window, .. } => Some(*window),
+                _ => None,
+            };
+            // Only if the model has looked into this window.
+            let window = window.filter(|window| state.controls.iter().any(|one| one.1 == *window));
+            match window.and_then(|window| Some((window, state.window(window).ok()?.id.clone()))) {
+                Some(found) => found,
+                None => return String::new(),
+            }
+        };
+        let Ok(now) = self.desktop.controls(&id) else {
+            return String::new();
+        };
+        let mut text = String::new();
+        let mut count = 0;
+        let mut state = self.session.state();
+        for (number, _, known) in state.controls.iter_mut().filter(|one| one.1 == window) {
+            let Some(new) = now.items.iter().find(|new| new.id == known.id) else {
+                continue;
+            };
+            let old = known.value.as_deref().unwrap_or_default();
+            let value = new.value.as_deref().unwrap_or_default();
+            if (old == value && known.checked == new.checked) || new.is_password() {
+                continue;
+            }
+            count += 1;
+            if count > MOST_CHANGES {
+                text.push_str("\nMore changed. Look at the window to see it.");
+                break;
+            }
+            let _ = write!(text, "\nNow {number}: {}", name(new));
+            if old != value {
+                let short: String = value.chars().take(LONGEST_CHANGE).collect();
+                let _ = write!(text, " = {short:?}");
+                if short.len() < value.len() {
+                    text.push_str(" and more");
+                }
+            }
+            match new.checked {
+                Some(true) => text.push_str(", checked"),
+                Some(false) => text.push_str(", not checked"),
+                None => {}
+            }
+            known.value.clone_from(&new.value);
+            known.checked = new.checked;
+        }
+        text
     }
 
     fn see_screen(&self, number: usize) -> Result<Output, String> {
