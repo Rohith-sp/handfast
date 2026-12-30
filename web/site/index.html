@@ -4,164 +4,185 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>handfast website</title>
-<meta name="claude:search" content="Website for handfast, an open-source desktop agent in early development. A glossy black shapeshifting 3D mascot with glowing eyes and floating hands fills the first screen: pull it, change its head and color, or play a sample task and approve or stop it. Below are how the agent acts, what always needs approval, and what is built so far. Also called a landing page or mascot demo.">
+<meta name="claude:search" content="Website for handfast, an open-source desktop agent in early development. A glossy black shapeshifting 3D mascot leaps from section to section, turns into a terminal, a globe or a pointer, and floods the whole page with a new color like spilled ink. Play a sample task and approve or stop it, or dress up the mascot. Also called a landing page or mascot demo.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600&family=Instrument+Sans:wght@400;600&display=swap">
 <style>
-:root{color-scheme:dark;--ground:#0b0f0c;--raised:#171d19;--line:#39423c;--pearl:#efe8dc;--quiet:#aeb5ac;--color:#19b5f1;--wait:#ffab1a;--bad:#ff6a5e;--ease:cubic-bezier(.23,1,.32,1)}
+@property --world{syntax:"<color>";inherits:true;initial-value:#19b5f1}
+:root{color-scheme:dark;--ink:#07090b;--pearl:#f6f2ea;--quiet:#b9c0c2;--world:#19b5f1;--ease:cubic-bezier(.23,1,.32,1);--spring:linear(0,.36 12%,.86 25%,1.08 36%,1.12 43%,1.03 60%,.985 72%,1);transition:--world .7s}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth}
-body{margin:0;background:var(--ground);color:var(--pearl);font:17px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
-h1,h2{font-family:Unbounded,"Arial Black",sans-serif;font-weight:600;line-height:1.12;letter-spacing:-.03em;margin:0;text-wrap:balance}
-h1{font-size:clamp(30px,3.3vw,44px)}h2{font-size:clamp(27px,3.2vw,40px)}
-h3{font-size:17px;font-weight:600;margin:0}p{margin:0;text-wrap:pretty;max-width:62ch}
+html{scroll-behavior:smooth;background:var(--world)}
+body{margin:0;color:var(--pearl);font:17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.giant,.name{font-family:Unbounded,"Arial Black",sans-serif;font-weight:600;letter-spacing:-.04em;margin:0}
+h1,h2{line-height:1.1;text-wrap:balance}h1{font-size:clamp(27px,2.7vw,40px);color:var(--ink)}h2{font-size:clamp(26px,2.9vw,40px)}.bold h2{font-size:clamp(30px,4vw,56px)}.bold p{font-size:19px}
+h3{font-size:17px;font-weight:600;margin:0}p{margin:0;text-wrap:pretty;max-width:60ch}
 a{color:inherit;text-underline-offset:.25em}
-:focus-visible{outline:2px solid var(--pearl);outline-offset:3px;border-radius:4px}
-.in{max-width:1240px;margin:auto}
-.band{padding:clamp(56px,8vw,112px) max(5vw,16px)}
-button,.button{font:600 16px/1.2 "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:6px;border:1px solid var(--line);background:var(--raised);color:var(--pearl);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;transition:transform .14s var(--ease),background-color .14s,border-color .14s}
-button:active,.button:active{transform:scale(.97)}
-button:disabled{opacity:.45;cursor:default;transform:none}
-.main{background:var(--pearl);color:#11150f;border-color:var(--pearl)}
-@media(hover:hover){button:hover:not(:disabled){border-color:var(--quiet)}.main:hover{background:#fff}}
+:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:12px}
 
-.hero{position:relative;min-height:min(100svh,940px);display:flex;flex-direction:column;padding:0 max(5vw,16px)}
-.hero canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
-.hero nav,.hero .in{position:relative;pointer-events:none;width:100%}
-.hero nav>*,.words>*,.panel{pointer-events:auto}
-nav{display:flex;align-items:center;gap:8px 24px;padding:16px 0;max-width:1240px;margin:0 auto}
-.name{display:flex;align-items:center;gap:8px;font:600 21px/1 Unbounded,"Arial Black",sans-serif;margin-right:auto;text-decoration:none}
-.name canvas{position:static;width:40px;height:40px}
-nav a:not(.name){min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
-nav a:not(.name):hover{text-decoration:underline}
-.first{flex:1;display:grid;grid-template:"words box" 1fr "panel box" auto/minmax(0,6fr) minmax(0,8fr);gap:20px clamp(16px,3vw,48px);padding-bottom:clamp(24px,4vw,48px)}
-.words{grid-area:words;align-self:center;display:grid;gap:16px;justify-items:start}
-.words p{color:var(--quiet);max-width:50ch}
-.box{grid-area:box;min-height:360px;pointer-events:none}
-.panel{grid-area:panel;background:var(--raised);border-radius:10px;padding:18px;display:grid;gap:12px}
-.panel p{font-size:15px;color:var(--quiet)}
-#log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;min-height:78px;align-content:start}
-#log li:not(:last-child){color:var(--quiet)}
+#world,#mascot{position:fixed;inset:0;width:100%;height:100%;display:block}
+#world{z-index:-2}#mascot{z-index:1;touch-action:pan-y}
+/* The light of the room. It stays while the color changes. */
+.light{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90vmax 60vmax at 50% -8%,#ffffff4d,transparent 70%),linear-gradient(transparent 62%,#0000002b)}
+
+/* Made of the same thing as the mascot: black, with a lamp on top and the room below. */
+.gloss{position:relative;background:radial-gradient(420px 300px at var(--mx,18%) var(--my,-10%),#ffffff1f,transparent 70%),linear-gradient(#22272b,#0c0f11 90px,var(--ink));border-radius:34px;box-shadow:inset 0 2px 1px -1px #ffffff9e,inset 0 -26px 44px -26px var(--world),inset 0 -2px 2px -1px var(--world),0 34px 60px -22px #0000008c}
+.gloss::before{content:"";position:absolute;left:34px;top:9px;width:min(38%,190px);height:9px;border-radius:9px;background:linear-gradient(90deg,#ffffffd9,#ffffff1a);filter:blur(1.5px);pointer-events:none}
+.gloss p{color:var(--quiet)}
+
+button,.button{font:600 16px/1.2 "Instrument Sans",system-ui,sans-serif;min-height:46px;padding:11px 20px;border-radius:99px;border:0;background:#ffffff1c;color:var(--pearl);box-shadow:inset 0 1px 0 #ffffff40;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;transition:transform .5s var(--spring),background-color .15s}
+button:active,.button:active{transform:scale(1.06,.86);transition-duration:.1s}
+button:disabled{opacity:.42;cursor:default;transform:none}
+.main{background:var(--pearl);color:var(--ink)}
+.button.dark{background:linear-gradient(#2b3136,var(--ink) 60%);color:var(--pearl);box-shadow:inset 0 2px 1px -1px #fffa,0 14px 24px -10px #0008}
+@media(hover:hover){button:hover:not(:disabled),.button:hover{transform:scale(1.05,.97)}button:not(.main):hover:not(:disabled){background-color:#ffffff33}}
+
+nav.gloss{position:fixed;z-index:5;left:50%;top:14px;translate:-50% 0;display:flex;align-items:center;gap:2px;padding:5px 10px 5px 6px;border-radius:99px;white-space:nowrap}
+nav.gloss::before{left:26px;top:4px;height:4px;width:70px}
+.name{display:flex;align-items:center;gap:9px;font-size:18px;text-decoration:none;margin-right:14px}
+.name canvas{width:42px;height:42px;transition:transform .7s var(--spring)}.name:hover canvas{transform:rotate(-14deg) scale(1.12)}
+nav a:not(.name){min-height:44px;display:inline-flex;align-items:center;text-decoration:none;padding:0 13px;border-radius:99px;transition:background-color .15s}
+nav a:not(.name):hover{background:#ffffff24}
+
+/* Each part is one room. The words behind the mascot move with the page. */
+section{position:relative;overflow-x:clip;padding:0 max(4vw,16px)}
+.room{min-height:128svh;display:grid;align-items:center}
+.in{max-width:1280px;margin:auto;width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);pointer-events:none;align-items:center}
+.in>*{position:relative;z-index:2}.in>*:not(.spot),.start>*:not(.spot){pointer-events:auto}
+.spot{height:min(74svh,46vw);pointer-events:none}
+.flip>.spot{order:-1}
+.card{padding:clamp(28px,3.4vw,48px);display:grid;gap:16px}
+.giant{position:absolute;z-index:0;left:0;top:9svh;font-size:27vw;line-height:.95;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
+
+.hero{min-height:100svh;display:flex;flex-direction:column;padding-top:58px}
+.hero .giant{position:static;font-size:min(16.8vw,40svh);text-align:center;letter-spacing:-.025em;display:flex;justify-content:center;margin:0 -4vw}
+.giant b{font-weight:inherit;display:inline-block;transform-origin:50% 88%;transition:transform .75s var(--spring)}
+.start{flex:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);gap:24px;align-items:end;max-width:1440px;width:100%;margin:-6vw auto 0;padding-bottom:28px;pointer-events:none}
+.start>*{position:relative;z-index:2}
+.words{display:grid;gap:16px;justify-items:start;color:var(--ink)}.words p{font-size:17px;max-width:44ch}
+.hero .spot{height:min(68svh,46vw);align-self:end}
+.panel{padding:26px 22px 20px;display:grid;gap:12px}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;min-height:74px;align-content:start}
+#log li{animation:pop .5s var(--spring)}#log li:not(:last-child){color:#98a1a4}
 .row{display:flex;flex-wrap:wrap;gap:8px}
-#ask{border-left:0;background:#3a2a08;margin:0 -18px;padding:12px 18px;display:grid;gap:10px}
-#ask[hidden]{display:none}#ask p{color:#ffe0a6}
+#ask{background:#ffab1a;border-radius:20px;padding:14px;display:grid;gap:10px;animation:pop .6s var(--spring)}
+#ask[hidden]{display:none}#ask p{color:var(--ink);font-weight:600}#ask #no{background:#0003;color:var(--ink)}#ask .main{background:var(--ink);color:var(--pearl)}
+@keyframes pop{from{transform:scale(.8,.5)}}
 
-.meet{padding-top:0}
-.states{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px clamp(24px,5vw,80px);margin-top:32px}
-fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bottom:12px}
-.pick{display:flex;flex-wrap:wrap;gap:8px}
-.pick label{position:relative;cursor:pointer}
+.asks{list-style:none;margin:4px 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
+.asks li{background:#ffab1a;color:var(--ink);font-weight:600;border-radius:99px;padding:8px 16px;transition:transform .6s var(--spring)}.asks li:hover{transform:scale(1.1,.88) rotate(-2deg)}
+dl{margin:4px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 20px}dt{font-weight:600}dd{margin:0;color:var(--quiet)}
+#halt{width:clamp(150px,15vw,210px);aspect-ratio:1;border-radius:50%;font:600 clamp(24px,2.4vw,34px)/1 Unbounded,"Arial Black",sans-serif;background:radial-gradient(circle at 36% 24%,#ff8d80,#f0352b 46%,#a5150f);color:#fff;box-shadow:inset 0 3px 3px #fff9,inset 0 -12px 22px #0005,0 12px 0 #5d0d09,0 26px 34px #000a;margin:8px 0 16px}
+#halt:active{transform:translateY(10px) scale(.98)}#halt.off{background:radial-gradient(circle at 36% 24%,#fff,#b7bdbc 50%,#7c8483);color:var(--ink);box-shadow:inset 0 3px 3px #fff,0 3px 0 #4a5050,0 12px 20px #0008}
+
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bottom:10px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}.pick label{position:relative;cursor:pointer}
 .pick input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
-.pick span{display:flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;transition:background-color .14s,color .14s}
-.pick input:checked+span{background:var(--pearl);color:#11150f;border-color:var(--pearl)}
-.pick input:focus-visible+span{outline:2px solid var(--pearl);outline-offset:3px}
-.pick .dot{width:44px;padding:0;background:var(--c);border-color:transparent}
-.pick input:checked+.dot{background:var(--c);box-shadow:0 0 0 3px var(--ground),0 0 0 5px var(--pearl)}
-#now{font:600 clamp(19px,1.9vw,25px)/1.35 Unbounded,"Arial Black",sans-serif;color:var(--pearl);min-height:2.4em;margin-top:28px;max-width:32ch}
-.tune{display:grid;gap:24px;align-content:start}
+.pick span{display:flex;align-items:center;min-height:44px;padding:8px 15px;border-radius:99px;background:#ffffff17;box-shadow:inset 0 1px 0 #ffffff2e;transition:transform .5s var(--spring),background-color .15s}
+.pick label:active span{transform:scale(1.08,.84)}.pick label:hover span{background-color:#ffffff30}
+.pick input:checked+span{background:var(--pearl);color:var(--ink)}
+.pick input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+.pick .dot,.pick label:hover .dot{width:44px;padding:0;background:radial-gradient(circle at 34% 26%,#fff9,transparent 42%),var(--c)}
+.pick input:checked+.dot{background:radial-gradient(circle at 34% 26%,#fff9,transparent 42%),var(--c);box-shadow:0 0 0 3px var(--ink),0 0 0 6px var(--pearl);transform:scale(.88)}
+#now{color:var(--pearl);font-weight:600;min-height:3em}
 input[type=range]{width:100%;height:44px;accent-color:var(--pearl);margin:0}
-.dock{height:clamp(300px,46vw,520px)}
 
-.route{background:var(--color);color:#04141c}
-ol.steps{list-style:none;margin:clamp(32px,5vw,64px) 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid #04141c}
-.steps li{padding:18px 24px 0 0}.steps h3{font:600 20px/1.2 Unbounded,"Arial Black",sans-serif;margin-bottom:8px}
-.steps p{font-size:16px}
-.route .in>p{margin-top:20px;font-size:18px}
+.built{list-style:none;padding:0;margin:8px 0 0}
+.built li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;border-top:1px solid #ffffff24}
+.built b{font-weight:600}.built li p{grid-column:1/-1;font-size:15px}
+.built i{font-style:normal;color:var(--world);font-weight:600}.built .no{color:var(--quiet);font-weight:400}
+.drip{display:block;width:100%;height:clamp(70px,11vw,160px);position:relative;z-index:2;margin-bottom:-1px}
+footer{position:relative;z-index:2;background:var(--ink);padding:16px max(4vw,16px) 40px}
+footer div{max-width:1280px;margin:auto;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}
+footer p{color:var(--quiet);margin-right:auto}footer a{min-height:44px;display:inline-flex;align-items:center}
 
-.safe{background:var(--pearl);color:#11150f}
-.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px clamp(32px,7vw,112px)}
-.two>div>p{margin-top:20px}
-.asks{list-style:none;margin:0;padding:0;font:600 clamp(17px,1.7vw,22px)/1.3 Unbounded,"Arial Black",sans-serif}
-.asks li{padding:12px 0;border-bottom:1px solid #b9b1a2}.asks li:first-child{padding-top:0}
-dl{margin:32px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px}dt{font-weight:600}dd{margin:0}
-
-.built{list-style:none;padding:0;margin:clamp(32px,4vw,56px) 0 0}
-.built li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,7fr);gap:4px 24px;padding:16px 0;border-top:1px solid var(--line)}
-.built b{font-weight:600}.built li p{color:var(--quiet)}
-.built i{font-style:normal;color:var(--color)}.built .no{color:var(--quiet)}
-footer{border-top:1px solid var(--line);padding:32px max(5vw,16px)}
-footer .in{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}
-footer p{color:var(--quiet);font-size:15px;margin-right:auto}
-
-@media(max-width:860px){
-.first{grid-template:"words" auto "box" minmax(270px,48vw) "panel" auto/minmax(0,1fr);gap:16px}.box{min-height:0}
-.words{padding-top:12px;gap:14px}
-.states,.two{grid-template-columns:minmax(0,1fr)}
-ol.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}
-.built li{grid-template-columns:minmax(0,1fr) auto}.built li p{grid-column:1/-1}}
-@media(max-width:520px){nav a.far{display:none}ol.steps{grid-template-columns:minmax(0,1fr)}h1{font-size:29px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+@media(max-width:900px){
+.start{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;margin-top:-2vw}.hero .spot{grid-column:1/-1;order:-1;height:min(52svh,86vw)}
+.in{grid-template-columns:minmax(0,1fr);padding-block:12svh 14svh}.in .spot{order:-1;height:min(50svh,86vw)}.room{min-height:0}.giant{font-size:36vw;top:4svh}.hero .giant{font-size:16.8vw}}
+@media(max-width:620px){.start{grid-template-columns:minmax(0,1fr)}nav a.far{display:none}.hero{padding-top:84px}.gloss{border-radius:28px}h1{font-size:28px}}
+@media(prefers-reduced-motion:no-preference){
+.hero .giant b{animation:drop .9s var(--spring) backwards;animation-delay:calc(var(--k)*45ms)}
+@keyframes drop{from{transform:translateY(-60vh) scale(.7,1.5)}}
+/* Cards swing up as they come in. They can be read the whole time. */
+@supports(animation-timeline:view()){.in>.gloss{animation:swing linear both;animation-timeline:view();animation-range:entry 0% cover 34%;transform-origin:50% 100%}
+.in:not(.flip)>.gloss{--r:-9deg}.in.flip>.gloss{--r:9deg}
+@keyframes swing{from{transform:translateY(130px) rotate(var(--r)) scale(.8,.92)}62%{transform:translateY(-10px) rotate(calc(var(--r)*-.14)) scale(1.015,1)}}}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,:root{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
-<header class="hero" id="top">
-  <canvas id="mascot" role="img" aria-label="The handfast mascot, a drop of black ink with eyes and two hands. Its state is written below it."></canvas>
-  <nav aria-label="Main">
-    <a class="name" href="#top"><canvas id="mark" width="108" height="108" aria-hidden="true"></canvas>handfast</a>
-    <a class="far" href="#meet">Mascot</a><a class="far" href="#how">How it works</a><a class="far" href="#safety">Safety</a><a href="https://github.com/Rohith-sp/handfast">GitHub</a>
-  </nav>
-  <div class="in first">
+<canvas id="world" aria-hidden="true"></canvas><div class="light"></div>
+<canvas id="mascot" role="img" aria-label="The handfast mascot, a drop of black ink with eyes and two hands. It changes with each part of the page."></canvas>
+<nav class="gloss" aria-label="Main">
+  <a class="name" href="#top"><canvas id="mark" width="126" height="126" aria-hidden="true"></canvas>handfast</a>
+  <a class="far" href="#how">How it works</a><a class="far" href="#safety">Safety</a><a class="far" href="#meet">Mascot</a><a href="https://github.com/Rohith-sp/handfast">GitHub</a>
+</nav>
+<main>
+<section class="hero" id="top" data-room="hero">
+  <div class="giant" aria-hidden="true"><b style="--k:0">h</b><b style="--k:1">a</b><b style="--k:2">n</b><b style="--k:3">d</b><b style="--k:4">f</b><b style="--k:5">a</b><b style="--k:6">s</b><b style="--k:7">t</b></div>
+  <div class="start">
     <div class="words">
       <h1>Tell your computer what to do. Keep a hand on it.</h1>
-      <p>handfast is an open-source desktop agent. It works through your shell, files, browser and apps with the model you choose, and asks before anything risky. It is in early development, so there is nothing to install yet.</p>
-      <a class="button main" href="https://github.com/Rohith-sp/handfast">Follow it on GitHub</a>
+      <p>handfast is an open-source desktop agent. It uses the model you choose and asks before anything risky. It is in early development, so there is nothing to install yet.</p>
+      <a class="button dark" href="https://github.com/Rohith-sp/handfast">Follow it on GitHub</a>
     </div>
-    <div class="box" id="box"></div>
-    <section class="panel" aria-label="Sample task">
+    <div class="spot"></div>
+    <div class="panel gloss" role="group" aria-label="Sample task">
       <h3>“Rename the scans in Downloads by date and delete the duplicates”</h3>
       <ul id="log" aria-live="polite"><li>This is a sample. Nothing on your computer changes.</li></ul>
       <div id="ask" hidden><p>Delete 3 duplicate scans from Downloads for good?</p><div class="row"><button class="main" id="yes">Approve</button><button id="no">Deny</button></div></div>
-      <div class="row"><button id="play">Play the sample task</button><button id="stop" disabled>Stop</button></div>
-    </section>
-  </div>
-</header>
-
-<main>
-<section class="band meet" id="meet"><div class="in">
-  <h2>It turns into what it is doing</h2>
-  <div class="states">
-    <div>
-      <div class="dock" id="dock"></div>
-      <p id="now" aria-live="polite"></p>
-    </div>
-    <div class="tune">
-      <fieldset><legend>State</legend><div class="pick" id="states"></div></fieldset>
-      <fieldset><legend>Head</legend><div class="pick" id="kinds"></div></fieldset>
-      <fieldset><legend>Color</legend><div class="pick" id="colors"></div></fieldset>
-      <div><label for="lively"><b>Liveliness</b></label><input type="range" id="lively" min="0" max="1.6" step=".1" value="1"></div>
-      <p>Poke it, stretch it or let it watch your pointer. It is only play: touching it never starts, approves or changes a task.</p>
+      <div class="row"><button class="main" id="play">Play the sample task</button><button id="stop" disabled>Stop</button></div>
     </div>
   </div>
+</section>
+
+<section class="room bold" id="how" data-room="shell"><div class="giant" aria-hidden="true">Shell Shell</div><div class="in">
+  <div class="card gloss"><h2>It takes the most reliable way first</h2><p>That is mostly the shell: commands, and reading, moving or editing files. It is quick, exact and easy to check.</p></div>
+  <div class="spot"></div>
 </div></section>
 
-<section class="band route" id="how"><div class="in">
-  <h2>It takes the most reliable way first</h2>
-  <p>Clicking on pictures of a screen is slow and easy to get wrong. handfast does that only when nothing better works, and looks at the result after each change.</p>
-  <ol class="steps">
-    <li><h3>Shell and files</h3><p>Commands, and reading, moving or editing files.</p></li>
-    <li><h3>Browser</h3><p>Links, buttons and forms, in a profile of its own.</p></li>
-    <li><h3>App controls</h3><p>The same names and buttons a screen reader uses.</p></li>
-    <li><h3>Screen</h3><p>An image, then the mouse and keyboard.</p></li>
-  </ol>
+<section class="room bold" data-room="browser"><div class="giant" aria-hidden="true">Browser</div><div class="in flip">
+  <div class="card gloss"><h2>On the web, it reads the page itself</h2><p>It works with links, buttons and forms by name, in a browser profile of its own that is separate from yours.</p></div>
+  <div class="spot"></div>
 </div></section>
 
-<section class="band safe" id="safety"><div class="in two">
-  <div>
-    <h2>Some things always need your yes</h2>
+<section class="room bold" data-room="desktop"><div class="giant" aria-hidden="true">Apps Apps</div><div class="in">
+  <div class="card gloss"><h2>In apps, it uses the real controls</h2><p>The same names and buttons a screen reader uses. Only when nothing better works does it look at an image of the screen and move the mouse. After each change it looks at the result.</p></div>
+  <div class="spot"></div>
+</div></section>
+
+<section class="room" id="safety" data-room="approval"><div class="giant" aria-hidden="true">Wait. Wait.</div><div class="in flip">
+  <div class="card gloss"><h2>Some things always need your yes</h2>
+    <ul class="asks"><li>Payments and purchases</li><li>Sending messages or posting</li><li>Deleting for good</li><li>Entering logins</li><li>Changing security settings</li><li>Installing software</li><li>Anything as administrator</li><li>Running downloaded scripts</li></ul>
     <p>Even in the freest mode. The rules are in the program, not only in what the model is told, and text on a web page or in a file can never approve anything.</p>
-    <dl><dt>Watch</dt><dd>reads and answers</dd><dt>Ask</dt><dd>asks before every change</dd><dt>Auto</dt><dd>asks before risky changes</dd><dt>Full</dt><dd>asks only for this list</dd></dl>
-    <p>Stop has its own way through the program. It has to take effect within half a second, even if the model hangs.</p>
-  </div>
-  <ul class="asks"><li>Payments and purchases</li><li>Sending messages or posting</li><li>Deleting for good</li><li>Entering logins</li><li>Changing security settings</li><li>Installing software</li><li>Anything as administrator</li><li>Running downloaded scripts</li></ul>
+    <dl><dt>Watch</dt><dd>reads and answers</dd><dt>Ask</dt><dd>asks before every change</dd><dt>Auto</dt><dd>asks before risky changes</dd><dt>Full</dt><dd>asks only for the list above</dd></dl></div>
+  <div class="spot"></div>
 </div></section>
 
-<section class="band" id="built"><div class="in">
-  <h2>What is built so far</h2>
-  <ul class="built" id="list"></ul>
+<section class="room" data-room="halt"><div class="giant" aria-hidden="true">Stop. Stop.</div><div class="in">
+  <div class="card gloss"><h2>Stop means stop</h2><p>It has its own way through the program. It has to take effect within half a second, even if the model hangs. Try it on the mascot:</p>
+    <button id="halt">Stop</button></div>
+  <div class="spot"></div>
+</div></section>
+
+<section class="room" id="meet" data-room="meet"><div class="giant" aria-hidden="true">Hello Hello</div><div class="in flip">
+  <div class="card gloss"><h2>It turns into what it is doing</h2><p id="now" aria-live="polite"></p>
+    <fieldset><legend>State</legend><div class="pick" id="states"></div></fieldset>
+    <fieldset><legend>Head</legend><div class="pick" id="kinds"></div></fieldset>
+    <fieldset><legend>Color</legend><div class="pick" id="colors"></div></fieldset>
+    <div><label for="lively"><b>Liveliness</b></label><input type="range" id="lively" min="0" max="1.6" step=".1" value="1"></div>
+    <p>Poke it or stretch it. It is only play: touching it never starts, approves or changes a task.</p></div>
+  <div class="spot"></div>
+</div></section>
+
+<section class="room" id="built" data-room="built"><div class="giant" aria-hidden="true">So far So far</div><div class="in">
+  <div class="card gloss"><h2>What is built so far</h2><ul class="built" id="list"></ul></div>
+  <div class="spot"></div>
 </div></section>
 </main>
-<footer><div class="in"><p>MIT license. The name means a firm grip, and a promise between two sides.</p><a href="https://github.com/Rohith-sp/handfast">Source code</a><a href="#top">Back to the top</a></div></footer>
+<svg class="drip" viewBox="0 0 1200 140" preserveAspectRatio="none" aria-hidden="true"><path fill="#07090b" d="M0 140V62C70 62 76 18 128 18s58 66 118 66 52-34 104-34 66 52 128 52S560 6 632 6s78 88 146 88 62-40 118-40 58 30 108 30 60-58 112-58 46 38 84 38v76z"/></svg>
+<footer><div><p>MIT license. The name means a firm grip, and a promise between two sides.</p><a href="https://github.com/Rohith-sp/handfast">Source code</a><a href="#top">Back to the top</a></div></footer>
 
 <script src="mascot.js"></script>
+<script src="world.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -178,7 +199,7 @@ const words = {
   failed: ['Failed', 'It did not work. It is a puddle.'],
   stopped: ['Stopped', 'You stopped it. Eyes shut, hands down, at once.'],
 };
-const colors = { Kingfisher: '#19b5f1', Orchid: '#e0479e', Mint: '#37d6a0', Coral: '#ff6f59', Bone: '#efe8dc' };
+const colors = { Kingfisher: '#19b5f1', Orchid: '#e0479e', Mint: '#37d6a0', Coral: '#ff6f59', Iris: '#8f8bff' };
 $('states').innerHTML = Object.entries(words).map(([k, [name]]) => `<label><input type="radio" name="state" id="s-${k}" value="${k}"><span>${name}</span></label>`).join('');
 $('colors').innerHTML = Object.entries(colors).map(([name, c]) => `<label title="${name}"><input type="radio" name="color" id="c-${name}" value="${c}" aria-label="${name}"><span class="dot" style="--c:${c}"></span></label>`).join('');
 const kinds = ['Ink drop', 'Cat', 'Robot'];
@@ -196,57 +217,102 @@ $('list').innerHTML = [
 const saved = (() => { try { return JSON.parse(localStorage.getItem('mascot')) || {}; } catch { return {}; } })();
 const save = () => { try { localStorage.setItem('mascot', JSON.stringify(saved)); } catch { /* It works without. */ } };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const mascot = window.mascot = new Mascot($('mascot'), { box: $('box'), still: calm.matches });
-calm.addEventListener('change', () => { mascot.still = calm.matches; mascot.wake(); });
+const rooms = {
+  hero: { state: 'idle' }, shell: { state: 'shell', color: '#37d6a0' }, browser: { state: 'browser', color: '#f05aae' }, desktop: { state: 'desktop', color: '#ff6f59' },
+  approval: { state: 'approval' }, halt: { state: 'files', color: '#8f8bff' }, meet: { state: 'idle' }, built: { state: 'done' },
+};
+const floods = { approval: '#ffa51f', failed: '#f2453b', stopped: '#a3a8a6' };
+let mine = Object.values(colors).includes(saved.color) ? saved.color : colors.Kingfisher, at = 'hero';
+const sections = Object.fromEntries([...document.querySelectorAll('[data-room]')].map(e => [e.dataset.room, e]));
+const spot = () => sections[at].querySelector('.spot').getBoundingClientRect();
+// Where the mascot is: on the spot of its room, plus what is left of its leap.
+const leap = { x: 0, y: 0, vx: 0, vy: 0 };
+const box = { getBoundingClientRect() { const r = spot(); return { left: r.left + leap.x, top: r.top + leap.y, width: r.width, height: r.height }; } };
+const mascot = window.mascot = new Mascot($('mascot'), { box, still: calm.matches, ring: false, color: mine });
+const world = window.world = new World($('world'), mine);
+world.still = calm.matches;
+calm.addEventListener('change', () => { mascot.still = world.still = calm.matches; mascot.wake(); });
+mascot.before = dt => {
+  if (mascot.still) leap.x = leap.y = leap.vx = leap.vy = 0;
+  for (let left = dt; left > 0; left -= .01) {
+    const d = Math.min(left, .01);
+    for (const [p, v, k, drag] of [['x', 'vx', 46, 9.5], ['y', 'vy', 62, 10]]) { leap[v] = (leap[v] - leap[p] * k * d) * Math.exp(-drag * d); leap[p] += leap[v] * d; }
+  }
+  mascot.drift = [Math.max(-2, Math.min(2, leap.vx / 700)), Math.max(-1.5, Math.min(1.5, -leap.vy / 900))];
+  mascot.busy = Math.hypot(leap.x, leap.y, leap.vx * .1, leap.vy * .1) > .5;
+};
 
-const show = k => {
-  mascot.set(k);
-  $('s-' + k).checked = true; $('now').textContent = words[k][1];
+const mark = c => Mascot.mark($('mark'), c, mascot.kind);
+// Makes the page and the mascot show the room the reader is in.
+const apply = () => {
+  const { state, color } = rooms[at], c = floods[state] || color || mine, r = box.getBoundingClientRect();
+  if (state === 'stopped') leap.x = leap.y = leap.vx = leap.vy = 0;
+  mascot.setColor(color || mine); mascot.set(state);
+  world.spill(c, r.left + r.width / 2, r.top + r.height / 2, state === 'stopped' ? 320 : 950);
+  document.documentElement.style.setProperty('--world', c); mark(c);
 };
-const mark = () => Mascot.mark($('mark'), css(), mascot.kind), css = () => document.querySelector('[name=color]:checked')?.value || colors.Kingfisher;
-const paint = c => {
-  mascot.setColor(c); document.documentElement.style.setProperty('--color', c);
-  const at = [...document.querySelectorAll('[name=color]')].find(e => e.value === c); if (at) at.checked = true; mark();
+const show = (state, room = at) => { rooms[room].state = state; if (room === 'meet') { $('s-' + state).checked = true; $('now').textContent = words[state][1]; } if (room === at) apply(); };
+const enter = room => {
+  if (room === at) return;
+  const old = box.getBoundingClientRect(); at = room; const now = spot();
+  leap.x = old.left + old.width / 2 - now.left - now.width / 2; leap.y = old.top + old.height / 2 - now.top - now.height / 2;
+  // After a long jump through the page it comes in from the edge.
+  leap.y = Math.max(-innerHeight, Math.min(innerHeight, leap.y)); leap.vy -= 900; mascot.held = null; mascot.tv += 3; mascot.busy = true;
+  apply(); mascot.wake();
 };
-const wear = k => { mascot.setKind(k); $('k-' + k).checked = true; mark(); };
+const watch = new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting) enter(e.target.dataset.room); }, { rootMargin: '-50% 0px -50% 0px' });
+Object.values(sections).forEach(e => watch.observe(e));
+
+// The words behind it slide with the page, against each other.
+const giants = [...document.querySelectorAll('.room .giant')];
+const slide = () => {
+  mascot.touched = performance.now(); mascot.wake();
+  if (!calm.matches) giants.forEach((g, k) => { const r = g.parentElement.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), far = g.offsetWidth - innerWidth * .9; g.style.transform = `translateX(${k % 2 ? -far * (1 - q) : -far * q}px)`; });
+};
+addEventListener('scroll', slide, { passive: true }); addEventListener('resize', slide); document.fonts?.ready.then(slide); slide();
+
+// The letters duck under the pointer, and the light on the black follows it.
+const letters = [...document.querySelectorAll('.hero .giant b')];
+addEventListener('pointermove', e => {
+  const card = e.target.closest?.('.gloss'); if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--mx', e.clientX - r.left + 'px'); card.style.setProperty('--my', e.clientY - r.top + 'px'); }
+  if (calm.matches || at !== 'hero' || e.pointerType === 'touch') return;
+  for (const b of letters) { const x = b.offsetLeft + b.offsetWidth / 2, y = b.offsetTop + b.offsetHeight / 2 - scrollY, near = Math.max(0, 1 - Math.hypot(e.clientX - x, (e.clientY - y) * .8) / (innerWidth * .15)); b.style.transform = near ? `scale(${1 + near * .16},${1 - near * .5})` : ''; }
+}, { passive: true });
+
+const wear = k => { mascot.setKind(k); $('k-' + k).checked = true; mark(world.color); };
 wear([0, 1, 2].includes(saved.kind) ? saved.kind : 0);
 $('kinds').addEventListener('change', e => { saved.kind = +e.target.value; wear(saved.kind); save(); });
-paint(Object.values(colors).includes(saved.color) ? saved.color : colors.Kingfisher);
+[...document.querySelectorAll('[name=color]')].find(e => e.value === mine).checked = true;
+$('colors').addEventListener('change', e => { mine = saved.color = e.target.value; apply(); save(); });
 if (saved.lively >= 0 && saved.lively <= 1.6) { $('lively').value = saved.lively; mascot.lively = +saved.lively; }
-$('colors').addEventListener('change', e => { saved.color = e.target.value; paint(saved.color); save(); });
 $('lively').addEventListener('input', e => { mascot.lively = saved.lively = +e.target.value; save(); });
-$('states').addEventListener('change', e => { end(); show(e.target.value); });
-show('idle');
-
-// One mascot for the whole page: it moves to where the reader is.
-const canvas = $('mascot'), hero = canvas.parentElement, dock = $('dock');
-const move = (to, box) => { if (canvas.parentElement === to) return; to.prepend(canvas); mascot.box = box; mascot.held = null; mascot.wake(); };
-dock.style.position = 'relative'; canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
-new IntersectionObserver(([e]) => e.isIntersecting ? move(dock, dock) : move(hero, $('box')), { rootMargin: '-35% 0px -35% 0px' }).observe(dock);
+$('states').addEventListener('change', e => show(e.target.value, 'meet'));
+show('idle', 'meet'); apply();
+$('halt').addEventListener('click', () => { const on = rooms.halt.state !== 'stopped'; show(on ? 'stopped' : 'files', 'halt'); $('halt').textContent = on ? 'Go on' : 'Stop'; $('halt').classList.toggle('off', on); });
 
 let run = 0, answer = null;
 const say = text => { const li = document.createElement('li'); li.textContent = text; $('log').append(li); while ($('log').children.length > 3) $('log').firstChild.remove(); };
 const end = () => { run++; answer = null; $('ask').hidden = true; $('stop').disabled = true; $('play').disabled = false; };
 $('play').addEventListener('click', async () => {
   end(); const me = run, wait = ms => new Promise(r => setTimeout(r, ms));
-  const step = async (state, text, ms) => { if (me !== run) return; show(state); say(text); await wait(ms); };
+  const step = async (state, text, ms) => { if (me !== run) return; show(state, 'hero'); say(text); await wait(ms); };
   $('log').replaceChildren(); $('play').disabled = true; $('stop').disabled = false; $('play').textContent = 'Play it again';
   await step('thinking', 'Sample: reading the task', 2600);
   await step('shell', 'Listed 24 scans, 3 of them twice', 2400);
   await step('files', 'Renaming 21 scans by date', 3200);
   if (me !== run) return;
-  show('approval'); say('Waiting for your answer'); $('ask').hidden = false; $('stop').scrollIntoView({ block: 'nearest' });
+  show('approval', 'hero'); say('Waiting for your answer'); $('ask').hidden = false; if (at === 'hero') $('stop').scrollIntoView({ block: 'nearest' });
   const yes = await new Promise(r => { answer = r; });
   if (me !== run) return;
   $('ask').hidden = true; $('play').focus({ preventScroll: true });
   if (yes) await step('files', 'Deleting 3 duplicates', 1600);
   else say('You said no, so the duplicates stay');
   if (me !== run) return;
-  show('done'); say(yes ? 'Done. Checked: 21 scans, no duplicates' : 'Done. Checked: 21 scans renamed, 3 duplicates kept'); end();
+  show('done', 'hero'); say(yes ? 'Done. Checked: 21 scans, no duplicates' : 'Done. Checked: 21 scans renamed, 3 duplicates kept'); end();
 });
 $('yes').addEventListener('click', () => answer?.(true));
 $('no').addEventListener('click', () => answer?.(false));
-$('stop').addEventListener('click', () => { end(); show('stopped'); say('Stopped'); $('play').focus({ preventScroll: true }); });
+$('stop').addEventListener('click', () => { end(); show('stopped', 'hero'); say('Stopped'); $('play').focus({ preventScroll: true }); });
 }
 </script>
 </body>

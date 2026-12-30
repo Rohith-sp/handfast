@@ -30,8 +30,8 @@ const VS = `#version 300 es
 void main(){ vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); gl_Position=vec4(p,0.,1.); }`;
 const FS = `#version 300 es
 precision highp float; out vec4 o;
-uniform vec3 view, acc; uniform float t, kind, fa, fb, m, ea, eb, em, blink, drops, grey, hop, tall;
-uniform vec2 look, lean; uniform vec3 pull; uniform vec4 hl, hr;
+uniform vec3 view, acc; uniform float ring, spin, t, kind, fa, fb, m, ea, eb, em, blink, drops, grey, hop, tall;
+uniform vec2 look, lean; uniform float roll; uniform vec3 pull; uniform vec4 hl, hr;
 float smin(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
 float cap(vec3 p,vec3 a,vec3 b,float r){ vec3 q=p-a,d=b-a; return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.))-r; }
 float ell(vec3 p,vec3 r){ float a=length(p/r), b=length(p/(r*r)); return a*(a-1.)/max(b,1e-4); }
@@ -66,7 +66,7 @@ float hand(vec3 p,vec4 h,float side){
   return smin(d,cap(p,vec3(-.1,.03,.05),tip,.075+.012*up),.05); }
 float body(vec3 p){
   p.y-=hop; p.y=(p.y+.95)/tall-.95; p.xz*=sqrt(tall);
-  p.xz*=rot(lean.x*.35); p.yz*=rot(-lean.y*.25);
+  p.xz*=rot(lean.x*.35+spin); p.xy*=rot(-roll); p.yz*=rot(-lean.y*.25);
   float d=m>.995?form(fb,p):m<.005?form(fa,p):mix(form(fa,p),form(fb,p),m);
   float l=length(pull); if(l>.05) d=smin(d,cap(p,vec3(0.),pull,.2+.16/(1.+l)),.5);
   if(drops>.02) for(int i=0;i<3;i++){ float a=t*1.9+float(i)*2.09; d=smin(d,length(p-vec3(1.02*cos(a),1.05+.2*sin(a*1.3),.62*sin(a))*vec3(1.,mix(.4,1.,drops),1.))-.15*drops,.26); }
@@ -79,12 +79,13 @@ float eye(float id,vec2 p,float s){
   if(id<1.5) return min(seg(q,vec2(-.14,-.05),vec2(0.,.09)),seg(q,vec2(.14,-.05),vec2(0.,.09)))-.045;
   if(id<2.5) return min(seg(q,vec2(-.11),vec2(.11)),seg(q,vec2(-.11,.11),vec2(.11,-.11)))-.042;
   if(id<3.5) return seg(q,vec2(-.13,.0),vec2(.13,-.02))-.036;
-  if(id<4.5) return s<0.?min(seg(p,vec2(-.14,.17),vec2(.06,0.)),seg(p,vec2(-.14,-.17),vec2(.06,0.)))-.05:max(seg(p,vec2(-.2,-.17),vec2(.12,-.17))-.05,step(.5,fract(t*1.1))*.2-.1);
+  if(id<4.5) return s<0.?min(seg(p,vec2(-.14,.17),vec2(.06,0.)),seg(p,vec2(-.14,-.17),vec2(.06,0.)))-.05:(fract(t*1.1)<.5?seg(p,vec2(-.2,-.17),vec2(.12,-.17))-.05:9.);
   if(id<5.5) return length(p)-.185*mix(.5,1.,blink);
   return s<0.?seg(q,vec2(-.13,0.),vec2(.13,.03))-.045:length(vec2(q.x,max(abs(q.y)-.09*blink,0.)))-.11; }
 vec3 place(float id){ return id<.5?vec3(0.,.02,1.):id<1.5?vec3(-.42,.12,1.1):id<2.5?vec3(-.02,.14,.82):id<3.5?vec3(0.,.04,.95):id<4.5?vec3(-.24,.12,.68):id<5.5?vec3(-.1,-.62,.85):vec3(0.,-.42,.95); }
 float face(vec3 p){
-  p.y-=hop; p.y=(p.y+.95)/tall-.95; p.x*=sqrt(tall);
+  if(cos(spin)<.2) return 9.;
+  p.y-=hop; p.y=(p.y+.95)/tall-.95; p.x*=sqrt(tall); p.xy*=rot(-roll); p.x-=sin(spin);
   vec3 a=mix(place(fa),place(fb),m); vec2 f=(p.xy-a.xy-look*vec2(.24,.17))/a.z; float s=f.x<0.?-1.:1.; f.x-=s*.31;
   return mix(eye(ea,f,s),eye(eb,f,s),em)*a.z; }
 vec3 env(vec3 r){
@@ -92,9 +93,9 @@ vec3 env(vec3 r){
   return vec3(.012,.014,.018)+vec3(1.,.97,.93)*(top*1.25+left*.7+right*.3+.05*smoothstep(.1,.9,r.y))+acc*(smoothstep(.15,-.75,r.z)*1.25+.1*smoothstep(.2,-.9,r.y)); }
 void main(){
   vec2 uv=(gl_FragCoord.xy-view.xy)/view.z; float px=1./view.z;
-  float disc=smoothstep(px,-px,length(uv-vec2(0.,.02))-1.62);
+  float disc=ring*smoothstep(px,-px,length(uv-vec2(0.,.02))-1.62);
   vec3 c=acc*mix(.82,1.06,smoothstep(-1.6,1.6,uv.y)); float al=disc;
-  float under=exp(-pow(length((uv-vec2(0.,-1.12+hop*.05))/vec2(1.05-hop*.3,.13)),2.)); c*=1.-.55*under*disc;
+  float under=exp(-pow(length((uv-vec2(0.,-1.12+hop*.05))/vec2(1.05-hop*.3,.13)),2.)); c*=1.-.55*under*disc; if(ring<.5){ c=vec3(0.); al=.38*under; }
   vec3 ro=vec3(0.,0.,7.), rd=normalize(vec3(uv,-7.));
   if(length(max(abs(uv)-vec2(1.95,1.65),0.))<.001){
     float z=4.7,near=1e3; bool hit=false; vec3 p;
@@ -107,15 +108,15 @@ void main(){
       vec3 b=vec3(.006,.007,.01)+env(r)*mix(.42,1.,f)*mix(.35,1.,ao)+acc*.035*max(0.,-n.y);
       if(n.z>.12&&body(p)<.006){ float q=face(p); b=mix(b,vec3(1.,.98,.94)*1.3,smoothstep(px*1.2,-px*1.2,q)); b+=mix(acc,vec3(1.),.3)*.16*exp(-max(q,0.)*13.); }
       if(!hit) b=mix(vec3(.01),acc,.3);
-      c=mix(c*al,b,cover)/max(1e-4,max(al,cover)); al=max(al,cover);
+      float all=cover+al*(1.-cover); c=mix(c*al,b,cover)/max(1e-4,all); al=all;
     } }
   c=mix(c,vec3(dot(c,vec3(.25,.6,.15)))*.8,grey); c=c/(1.+max(vec3(0.),c-.75)*.7);
   o=vec4(pow(max(c,0.),vec3(1./2.2))*al,al); }`;
 
 // The flat face: the logo, and the mascot where there is no WebGL.
-function flat(x, cx, cy, r, { kind = 0, color, eyes = 0, puddle = false } = {}) {
+function flat(x, cx, cy, r, { kind = 0, color, eyes = 0, puddle = false, ring = 1 } = {}) {
   const at = (a, b) => [cx + a * r, cy - b * r], go = (kindOf, ...p) => { const q = []; for (let k = 0; k < p.length; k += 2) q.push(...at(p[k], p[k + 1])); x[kindOf](...q); };
-  x.save(); x.fillStyle = color; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); x.beginPath(); x.arc(cx, cy, r * .91, 0, 7); x.clip();
+  x.save(); x.fillStyle = color; x.beginPath(); x.arc(cx, cy, r, 0, 7); if (ring) x.fill(); x.beginPath(); x.arc(cx, cy, r * .91, 0, 7); x.clip();
   x.fillStyle = '#090b0c'; x.beginPath();
   if (puddle) x.ellipse(...at(0, -.55), r * .85, r * .32, 0, 0, 7);
   else if (kind === 2) { x.roundRect(...at(-.68, .4), r * 1.36, r * 1.7, r * .36); for (const s of [-1, 1]) { x.rect(...at(s * .34 - .04, .62), r * .08, r * .3); x.moveTo(...at(s * .34 + .1, .66)); x.arc(...at(s * .34, .66), r * .1, 0, 7); } }
@@ -135,10 +136,11 @@ function flat(x, cx, cy, r, { kind = 0, color, eyes = 0, puddle = false } = {}) 
 }
 
 class Mascot {
-  constructor(canvas, { box, color = '#19b5f1', still = false } = {}) {
+  constructor(canvas, { box, color = '#19b5f1', still = false, ring = true } = {}) {
     Object.assign(this, { canvas, box: box || canvas, still, name: 'idle', kind: 0, lively: 1, t: 0, age: 9, quality: 0, slow: 0, frames: 0 });
     this.color = hex(color); this.acc = [...this.color]; this.grey = 0;
     this.fa = this.fb = this.ea = this.eb = 0; this.m = this.em = 1; this.mv = 0; this.drops = 0;
+    this.ring = ring ? 1 : 0; this.spin = this.roll = this.sv = 0; this.drift = [0, 0]; this.busy = false; this.before = null;
     this.tall = 1; this.tv = 0; this.hop = 0; this.hv = 0; this.pull = [0, 0]; this.pv = [0, 0]; this.look = [0, 0]; this.lean = [0, 0]; this.aim = [0, 0];
     this.hands = states.idle.hands(0); this.next = 2.5; this.blink = 1; this.held = null;
     try { this.setup(); } catch (error) { console.warn(error); this.gl = null; }
@@ -167,10 +169,10 @@ class Mascot {
   set(name) {
     if (name === this.name) return;
     this.name = name; this.age = 0; const s = this.state;
-    if (this.fb !== s.form) { this.fa = this.m > .5 ? this.fb : this.fa; this.fb = s.form; this.m = 0; this.mv = 0; }
+    if (this.fb !== s.form) { this.fa = this.m > .5 ? this.fb : this.fa; this.fb = s.form; this.m = 0; this.mv = 0; if (!s.calm && !this.still) this.spin -= 6.283; }
     if (this.eb !== s.eyes) { this.ea = this.eb; this.eb = s.eyes; this.em = 0; }
     if (s.calm) { this.held = null; this.aim = [0, 0]; }
-    if (name === 'stopped') { this.hop = this.hv = this.tv = 0; this.tall = 1; this.pull = [0, 0]; this.pv = [0, 0]; this.m = this.em = 1; }
+    if (name === 'stopped') { this.hop = this.hv = this.tv = 0; this.tall = 1; this.pull = [0, 0]; this.pv = [0, 0]; this.m = this.em = 1; this.spin = this.sv = this.roll = 0; this.lean = [0, 0]; this.drift = [0, 0]; }
     else { this.tv += 2.6; if (name === 'done') this.hv = 4.6; if (name === 'approval') this.hv = 2; }
     this.wake();
   }
@@ -181,9 +183,10 @@ class Mascot {
     const s = this.state, live = this.lively, ease = r => this.still ? 1 : 1 - Math.exp(-dt * r); this.age += dt;
     if (!s.calm) this.t += dt * (.5 + .5 * live);
     const spring = (at, speed, to, k, drag) => { speed += (to - at) * k * dt; speed *= Math.exp(-drag * dt); return [at + speed * dt, speed]; };
-    if (this.still) { this.m = this.em = 1; this.tall = 1; this.hop = 0; this.pull = [0, 0]; }
+    if (this.still) { this.spin = this.roll = 0; this.m = this.em = 1; this.tall = 1; this.hop = 0; this.pull = [0, 0]; }
     else {
       [this.m, this.mv] = spring(this.m, this.mv, 1, 170, 17 - 4 * live); this.em = Math.min(1, this.em + dt * 7);
+      [this.spin, this.sv] = spring(this.spin, this.sv, 0, 95, 13); this.roll = mix(this.roll, clamp(this.drift[0] * .5, -.6, .6), ease(9));
       const breath = s.calm ? 1 : 1 + .018 * S(this.t * 1.6);
       [this.tall, this.tv] = spring(this.tall, this.tv, breath, 210, 9 - 4 * live); this.tall = clamp(this.tall, .62, 1.4);
       const desk = this.name === 'desktop' ? .16 * S(this.t * 2.2) : 0;
@@ -199,7 +202,7 @@ class Mascot {
     const to = s.color ? hex(s.color) : this.color; for (let a = 0; a < 3; a++) this.acc[a] = mix(this.acc[a], to[a], ease(9));
     for (let a = 0; a < 2; a++) {
       const wish = s.look ? s.look[a] : this.aim[a];
-      this.look[a] = mix(this.look[a], wish, ease(12)); this.lean[a] = mix(this.lean[a], s.calm ? 0 : wish, ease(5));
+      this.look[a] = mix(this.look[a], wish, ease(12)); this.lean[a] = mix(this.lean[a], (s.calm ? 0 : wish) + (this.still ? 0 : this.drift[a]), ease(7));
     }
   }
 
@@ -220,7 +223,6 @@ class Mascot {
       c.style.cursor = free() && (this.held || over(p)) ? 'grab' : ''; this.touched = performance.now(); this.wake();
     }, { passive: true });
     for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => { this.held = null; });
-    c.addEventListener('touchstart', e => { if (this.held) e.preventDefault(); }, { passive: false });
     document.documentElement.addEventListener('pointerleave', () => { this.aim = [0, 0]; });
   }
 
@@ -230,14 +232,15 @@ class Mascot {
     this.running = true; this.time = performance.now(); requestAnimationFrame(t => this.tick(t));
   }
   tick(time) {
-    const resting = this.name === 'idle' && this.age > 3 && !this.held && performance.now() - (this.touched || 0) > 2500;
+    const resting = this.name === 'idle' && this.age > 3 && !this.held && !this.busy && performance.now() - (this.touched || 0) > 2500;
     if (resting && time - this.time < 30) return void requestAnimationFrame(t => this.tick(t));
     const gap = time - this.time; this.time = time;
     if (!this.visible || document.hidden || this.lost) { this.running = false; return; }
+    this.before?.(clamp(gap / 1000, .001, .05));
     for (let left = clamp(gap / 1000, .001, .05); left > 0; left -= .012) this.advance(Math.min(left, .012));
     this.draw();
     // Nothing moves any more, so nothing is drawn.
-    if (this.still || (this.state.calm && this.age > 3)) { this.running = false; return; }
+    if (!this.busy && (this.still || (this.state.calm && this.age > 3))) { this.running = false; return; }
     if (!resting && this.gl && gap < 120) {
       // Fewer pixels and steps on slow computers. The page stays as it is.
       this.slow = mix(this.slow || gap, gap, .05);
@@ -247,14 +250,14 @@ class Mascot {
   }
   draw() {
     const { canvas, gl } = this, r = canvas.getBoundingClientRect(), b = this.box.getBoundingClientRect();
-    const scale = Math.min(devicePixelRatio || 1, 2) * (gl ? [1, .75, .55, .4][this.quality] : 1), w = Math.max(1, Math.round(r.width * scale)), h = Math.max(1, Math.round(r.height * scale));
+    const scale = Math.min(devicePixelRatio || 1, gl ? 1.6 : 2) * (gl ? [1, .75, .55, .4][this.quality] : 1), w = Math.max(1, Math.round(r.width * scale)), h = Math.max(1, Math.round(r.height * scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     this.unit = Math.min(b.width / 3.9, b.height / 3.5); this.cx = b.left - r.left + b.width / 2; this.cy = b.top - r.top + b.height / 2;
-    if (!gl) { this.ctx.clearRect(0, 0, w, h); return flat(this.ctx, this.cx * scale, this.cy * scale, this.unit * 1.62 * scale, { kind: this.kind, color: this.grey > .5 ? '#6d716f' : css(this.acc), eyes: this.eb, puddle: this.fb === 5 }); }
+    if (!gl) { this.ctx.clearRect(0, 0, w, h); return flat(this.ctx, this.cx * scale, this.cy * scale, this.unit * 1.62 * scale, { kind: this.kind, color: this.grey > .5 ? '#6d716f' : css(this.acc), eyes: this.eb, puddle: this.fb === 5, ring: this.ring }); }
     const { p, u } = this.programs[this.quality > 1 ? 1 : 0], one = (n, v) => gl.uniform1f(u[n], v);
     gl.viewport(0, 0, w, h); gl.useProgram(p);
     gl.uniform3f(u.view, this.cx * scale, h - this.cy * scale, this.unit * scale); gl.uniform3fv(u.acc, this.acc);
-    for (const n of ['kind', 'fa', 'fb', 'ea', 'eb', 'em', 'blink', 'drops', 'grey', 'tall']) one(n, this[n]);
+    for (const n of ['kind', 'fa', 'fb', 'ea', 'eb', 'em', 'blink', 'drops', 'grey', 'tall', 'ring', 'spin', 'roll']) one(n, this[n]);
     one('t', this.t); one('m', clamp(this.m, 0, 1.12)); one('hop', this.hop + (this.sway || 0));
     gl.uniform2fv(u.look, this.look); gl.uniform2fv(u.lean, this.lean); gl.uniform3f(u.pull, this.pull[0], this.pull[1], 0);
     gl.uniform4fv(u.hl, this.hands.slice(0, 4)); gl.uniform4fv(u.hr, this.hands.slice(4));

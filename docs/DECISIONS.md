@@ -323,9 +323,10 @@ A test version is in `web/site`, on a page that also introduces the project. It 
 
 The first version was a ribbon without a face that tied a knot when a task was done. The owner saw it and rejected both the ribbon and its logo as too strange and too weak, but liked that it changes with the state. So the character is new and the changing stayed.
 
-- It is glossy black ink with bright eyes and two free hands, in front of a colored disc. It turns into what handfast is doing: a terminal, a stack of papers, a globe or a pointer. The table in `PROGRESS.md` has every state.
-- The logo is its face on the same disc, drawn flat. The app icon, the tray icon and the loading sign are to be made from it.
+- It is glossy black ink with bright eyes and two free hands, in front of one strong color. It turns into what handfast is doing: a terminal, a stack of papers, a globe or a pointer. The table in `PROGRESS.md` has every state.
+- The logo is its face on a colored disc, drawn flat. The app icon, the tray icon and the loading sign are to be made from it.
 - There are three heads: ink drop, cat and robot. The owner has not chosen the standard one yet; the ink drop is used until then. The page also offers five colors and a setting for how lively it is. In the product, the settings file does this and can also turn it off.
+- The page around it belongs to it: panels are the same glossy black, and the whole screen takes the color of the state. A new color spills out from the mascot like ink. It leaps from one part of the page to the next. Reduced motion leaves all of this out.
 - Setup, not built yet: it starts asleep. A connected model opens its eyes, and permissions give it its hands. A paired phone brings a second, small drop.
 - Interaction: it looks at the pointer, can be poked and stretched, and springs back. All of this is play: it never starts, approves or changes a task. While an approval is open or a task was stopped, it does not react to play, so that nobody takes a touch for an answer. Approval stays a separate, labeled button.
 - It never covers text, asks for attention, or talks. It does not pretend to have feelings about the user. Everything it shows is also there in words.
