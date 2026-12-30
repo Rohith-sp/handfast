@@ -1,5 +1,26 @@
 //! The `handfast` program. For now it does one task in the terminal.
 
+/// Like `println!`, but goes on if nobody can read it any more. A closed
+/// terminal must not keep handfast from cleaning up and ending.
+macro_rules! say {
+    ($($text:tt)*) => {{
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stdout(),
+            format_args!("{}\n", format_args!($($text)*)),
+        );
+    }};
+}
+
+/// The same for `eprintln!`.
+macro_rules! warn_user {
+    ($($text:tt)*) => {{
+        let _ = std::io::Write::write_fmt(
+            &mut std::io::stderr(),
+            format_args!("{}\n", format_args!($($text)*)),
+        );
+    }};
+}
+
 mod settings;
 mod terminal;
 
@@ -149,7 +170,7 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("handfast: {}", terminal::clean(&error.to_string()));
+            warn_user!("handfast: {}", terminal::clean(&error.to_string()));
             ExitCode::from(1)
         }
     }
@@ -172,7 +193,7 @@ async fn open_browser(choice: BrowserChoice) -> Result<ExitCode, Box<dyn Error>>
     let settings = Settings::load(&settings_file(&folders))?;
     let program = settings.browser(choice);
     let browser = browser(program, &folders.data_dir().join("handfast"));
-    println!("Log in to the websites that handfast may use, then close the browser.");
+    say!("Log in to the websites that handfast may use, then close the browser.");
     let hidden: Vec<_> = settings
         .key_variables()
         .into_iter()
@@ -261,7 +282,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         BROWSER_TIME
     };
     if !browser.close(time).await && !stop.is_cancelled() {
-        eprintln!("handfast: the browser did not end in time, so new logins may be lost.");
+        warn_user!("handfast: the browser did not end in time, so new logins may be lost.");
     }
     let code = outcome.map(|outcome| report(&outcome));
     // Also after an error, so before that is returned.
@@ -269,7 +290,9 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
     let closing = tokio::task::spawn_blocking(move || session.close(CLOSE_TIME));
     let closed = tokio::time::timeout(CLOSE_TIME * 2, closing).await;
     if !matches!(closed, Ok(Ok(true))) {
-        eprintln!("handfast: the desktop session did not close, so accessibility may still be on.");
+        warn_user!(
+            "handfast: the desktop session did not close, so accessibility may still be on."
+        );
     }
     Ok(code?)
 }
@@ -286,7 +309,7 @@ fn report(outcome: &Outcome) -> ExitCode {
         Outcome::GaveUp(reason) => (format!("Not done. {}", terminal::clean(reason)), 1),
         Outcome::Stopped => ("Stopped.".into(), 130),
     };
-    println!("\n{text}");
+    say!("\n{text}");
     ExitCode::from(code)
 }
 

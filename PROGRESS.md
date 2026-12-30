@@ -84,6 +84,10 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 | GUI | open | | | | | |
 | Mixed | open | | | | | |
 
+Stopping, measured on 2026-12-30 on Linux with the real program in a terminal and a scripted model: after Ctrl-C during `sleep`, handfast said "Stopped." and had ended within 5 ms in five of five runs, and the command was gone. Closing the terminal during a question used to leave handfast running with a busy processor core. It now ends within 5 ms too. Stopping during browser and desktop tasks with a real model is still open.
+
+Seen with the real model: a command that works without any output, such as `sleep`, counts as unchecked, so the model spent two more answers and ran a pointless command to prove it.
+
 After the exit test, before Phase 3, in this order:
 
 1. Fix what the baseline shows to be slow. Candidates: safe groups of actions in one answer, and the fixed 300 ms waits. Done when the same five tasks still pass and the numbers before and after are written here.

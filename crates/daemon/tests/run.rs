@@ -222,3 +222,23 @@ fn the_agent_cannot_read_the_settings_through_a_link() {
         assert_eq!(text.contains("steps = "), visible, "{file}");
     }
 }
+
+#[test]
+fn it_ends_properly_when_nobody_reads_its_output() {
+    let home = home();
+    let command = json!({ "command": "echo x > started; sleep 20" });
+    let url = serve("run_command", command);
+    let mut child = start(home.path(), &url, "full");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !home.path().join("work/started").exists() {
+        assert!(Instant::now() < deadline, "it did not begin");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // As when the terminal window is closed.
+    drop((child.stdout.take(), child.stderr.take()));
+    let hang_up = Command::new("kill")
+        .args(["-HUP", &child.id().to_string()])
+        .status();
+    assert!(hang_up.unwrap().success());
+    assert_eq!(child.wait().unwrap().code(), Some(130));
+}

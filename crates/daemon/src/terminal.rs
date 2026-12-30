@@ -31,7 +31,7 @@ impl Terminal {
     /// Asks a question. Only a key press in a real terminal can say yes.
     async fn ask(&self, question: String) -> bool {
         if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-            println!("{question}\nNo: there is no terminal to ask in.");
+            say!("{question}\nNo: there is no terminal to ask in.");
             return false;
         }
         // Dropping this future ends the waiting below.
@@ -39,10 +39,10 @@ impl Terminal {
         let _guard = ended.clone().drop_guard();
         let stop = self.stop.clone();
         let answer = tokio::task::spawn_blocking(move || {
-            print!("{question}\n[y] yes  [n] no  ");
+            write!(io::stdout(), "{question}\n[y] yes  [n] no  ")?;
             io::stdout().flush()?;
             let answer = wait_for_key(&stop, &ended);
-            println!(
+            say!(
                 "{}",
                 if matches!(answer, Ok(true)) {
                     "yes"
@@ -134,30 +134,30 @@ impl User for Terminal {
                     )
                 });
                 let cost = cost.map_or(String::new(), |cost| format!(", about {cost:.4} so far"));
-                println!("\n[model: {:.1} s{tokens}{cost}]", took.as_secs_f64());
+                say!("\n[model: {:.1} s{tokens}{cost}]", took.as_secs_f64());
             }
-            Event::Shortened => println!("[the conversation was shortened]"),
+            Event::Shortened => say!("[the conversation was shortened]"),
             Event::Checked(verdict) => match verdict {
-                Verdict::Confirmed => println!("[the checker confirms it]"),
+                Verdict::Confirmed => say!("[the checker confirms it]"),
                 Verdict::Gap(gap) => {
-                    println!("[the checker found a gap:]\n{}", indent(gap, SHOWN_LINES));
+                    say!("[the checker found a gap:]\n{}", indent(gap, SHOWN_LINES));
                 }
                 Verdict::Failed(error) => {
-                    println!("[the checker failed: {}]", clean_line(error));
+                    say!("[the checker failed: {}]", clean_line(error));
                 }
             },
-            Event::Said(text) => println!("{}", indent(text, usize::MAX)),
-            Event::Doing(action) => println!("> {}", clean_line(&action.to_string())),
+            Event::Said(text) => say!("{}", indent(text, usize::MAX)),
+            Event::Doing(action) => say!("> {}", clean_line(&action.to_string())),
             Event::Finished {
                 worked,
                 output,
                 took,
             } => {
                 if !output.is_empty() {
-                    println!("{}", indent(output, SHOWN_LINES));
+                    say!("{}", indent(output, SHOWN_LINES));
                 }
                 let result = if worked { "worked" } else { "failed" };
-                println!("[{result}: {:.1} s]", took.as_secs_f64());
+                say!("[{result}: {:.1} s]", took.as_secs_f64());
             }
         }
     }
