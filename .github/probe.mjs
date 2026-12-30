@@ -15,7 +15,7 @@ const program = [process.env.PROBE_BROWSER, 'C:/Program Files/Google/Chrome/Appl
 const wait = time => new Promise(done => setTimeout(done, time));
 
 for (const context of [false, true]) {
-  const browser = spawn(program, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + mkdtempSync(join(tmpdir(), 'probe')), 'about:blank']);
+  const browser = spawn(program, ['--headless=new', '--remote-debugging-port=0', '--user-data-dir=' + (context && process.platform === 'win32' ? '\\\\?\\' : '') + mkdtempSync(join(tmpdir(), 'probe')), 'about:blank']);
   const address = await new Promise(done => browser.stderr.on('data', data => { const found = /ws:\S+/.exec(data); if (found) done(found[0]); }));
   const socket = new WebSocket(address), open = {}; let id = 0;
   await new Promise(done => { socket.onopen = done; });
@@ -26,9 +26,9 @@ for (const context of [false, true]) {
     if (/download|loadingFailed|responseReceived$|frame|dialog/i.test(message.method)) seen.push(`${message.sessionId ? 'page' : 'browser'} ${message.method} ${JSON.stringify(message.params).slice(0, 330)}`);
   };
   const send = (method, params = {}, sessionId) => new Promise(done => { open[++id] = done; socket.send(JSON.stringify({ id, method, params, sessionId })); });
-  console.log('\n==', (await send('Browser.getVersion')).product, context ? 'with the context named' : 'as handfast does it');
+  console.log('\n==', (await send('Browser.getVersion')).product, context ? 'with a long path' : 'as handfast does it');
   const target = (await send('Target.getTargets')).targetInfos.find(one => one.type === 'page');
-  console.log('deny:', JSON.stringify(await send('Browser.setDownloadBehavior', { behavior: 'deny', eventsEnabled: true, ...(context && { browserContextId: target.browserContextId }) })));
+  console.log('deny:', JSON.stringify(await send('Browser.setDownloadBehavior', { behavior: 'deny', eventsEnabled: true })));
   const { sessionId } = await send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
   for (const part of ['Page', 'Network', 'Runtime']) await send(part + '.enable', {}, sessionId);
   await send('Page.navigate', { url: site }, sessionId); await wait(1500); seen.length = 0;

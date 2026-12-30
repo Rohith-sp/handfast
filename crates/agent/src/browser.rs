@@ -40,7 +40,7 @@ use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
     ffi::OsString,
     fmt::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::{Arc, Mutex, MutexGuard, PoisonError},
     time::{Duration, Instant},
@@ -219,6 +219,16 @@ impl Answer {
             Some(problem) => Err(format!("{problem} Use `read_page` and try again.")),
             None => Ok(self),
         }
+    }
+}
+
+/// Windows gives resolved paths as `\\?\C:\…`. Chrome starts with such a profile,
+/// but does not save cookies in it.
+fn plain(path: &Path) -> &Path {
+    let short = path.to_str().and_then(|path| path.strip_prefix(r"\\?\"));
+    match short {
+        Some(short) if short.get(1..3) == Some(r":\") => Path::new(short),
+        _ => path,
     }
 }
 
@@ -431,7 +441,7 @@ impl Browser {
                 ])
                 .arg({
                     let mut option = OsString::from("--user-data-dir=");
-                    option.push(&settings.profile);
+                    option.push(plain(&settings.profile));
                     option
                 })
                 .args(settings.headless.then_some("--headless=new"))
