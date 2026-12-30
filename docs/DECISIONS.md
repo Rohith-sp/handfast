@@ -200,6 +200,7 @@ Not tested yet: a real lock, a Retina screen, several screens, the permission di
 - Tools take a `Permit`, and only `crates/policy` can create one. A permit is for one action and is used up by it. Approvals run out after five minutes, and everything is checked again when the user says yes.
 - Risks that the model reports can only make a decision stricter.
 - A list of bad shell commands can never be complete. Only commands that the parser fully understands, and that are known to read or to make a small change, run by themselves in Auto mode. Substitutions, variables, interpreters, `cd`, patterns such as `*.txt` and anything else unclear ask in every mode, also in Full. `git status` asks in Auto, because the settings of a repository can name programs that it runs.
+- Programs that press keys or change windows, such as `xdotool`, `wmctrl` and `ydotool`, are refused in every mode, because they would get around the rules for windows. The refusal names `list_windows`. This is a list of names, so a renamed copy or a script that the owner approves can still do it.
 - In Full mode, unknown programs with plain arguments run without asking, as the brief wants. Such a program can still do harm, for example a build script, so Full is not a sandbox.
 - Every Windows shell command asks for now, because the parser only knows `sh`.
 - Keys, password stores, browser profiles and handfast's own files are off limits, and approval does not change that for the file tools. For shell commands it only covers paths that the command names.

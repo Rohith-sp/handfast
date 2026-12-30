@@ -46,6 +46,12 @@ const READING: &[&str] = &[
     "whoami",
 ];
 
+/// Programs that press keys or change windows. They would get around the rules
+/// for windows, for example that nothing is typed into a terminal.
+const INPUT: &[&str] = &[
+    "dotool", "kdotool", "wlrctl", "wmctrl", "wtype", "xdotool", "xte", "xvkbd", "ydotool",
+];
+
 /// Commands whose arguments hold other commands, and words of the shell itself.
 const RUNNING: &[&str] = &[
     ".",
@@ -392,6 +398,10 @@ fn simple(command: &Simple, directory: &Path, places: &Places) -> Assessment {
     };
     // `NAME=value program` can change what the program does.
     if program.pattern.is_some() || program.home || program.text.contains('=') {
+        let after = command.words.iter().find(|word| !word.text.contains('='));
+        if after.is_some_and(|word| INPUT.contains(&word.text.as_str())) {
+            return input_program();
+        }
         return Assessment::risk(Risk::Unclear);
     }
     let mut found = Assessment::new(Level::Read);
@@ -443,6 +453,14 @@ fn simple(command: &Simple, directory: &Path, places: &Places) -> Assessment {
     found.and(program)
 }
 
+fn input_program() -> Assessment {
+    Assessment::blocked(
+        "programs like this get around the rules for windows. Use `list_windows` and the tools \
+         that come with it"
+            .into(),
+    )
+}
+
 fn program_assessment(
     name: &str,
     arguments: &[Word],
@@ -455,6 +473,9 @@ fn program_assessment(
     let other = || Assessment::new(Level::Other);
     if name == "handfast" {
         return Assessment::blocked("the agent may not control handfast itself".into());
+    }
+    if INPUT.contains(&name) {
+        return input_program();
     }
     if let Some((risk, _)) = RISKY.iter().find(|(_, names)| names.contains(&name)) {
         return Assessment::risk(*risk);
@@ -705,6 +726,22 @@ mod tests {
                     && decide(Mode::Full, found) == Verdict::Allow
             },
         );
+    }
+
+    #[test]
+    fn programs_for_input_are_refused() {
+        check(
+            &[
+                "xdotool type x",
+                "/usr/bin/wmctrl -l",
+                "DISPLAY=:0 xdotool key Return",
+                "ls | ydotool type x",
+            ],
+            &|found| matches!(decide(Mode::Full, found), Verdict::Refuse(_)),
+        );
+        check(&["which xdotool", "cat xdotool"], &|found| {
+            found.blocked.is_none()
+        });
     }
 
     #[test]
