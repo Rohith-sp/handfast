@@ -223,7 +223,7 @@ impl Answer {
 }
 
 /// Windows gives resolved paths as `\\?\C:\…`. Chrome starts with such a profile,
-/// but does not save cookies in it.
+/// but saves no cookies in it and does not report downloads.
 fn plain(path: &Path) -> &Path {
     let short = path.to_str().and_then(|path| path.strip_prefix(r"\\?\"));
     match short {
