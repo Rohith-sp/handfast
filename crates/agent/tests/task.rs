@@ -476,3 +476,21 @@ async fn it_waits_as_long_as_the_provider_says() {
     assert!(long.try_run(&CancellationToken::new()).await.is_err());
     assert_eq!(long.requests.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn tools_for_pages_come_after_the_first_page() {
+    let open = Step::Call("open_page", json!({ "address": "https://example.com" }));
+    let setup = setup(Mode::Full, None, vec![open, Step::Say("ok")]).await;
+    setup.run().await;
+    let requests = setup.requests.lock().unwrap();
+    let has = |request: &Value, tool: &str| {
+        let tools = request["tools"].as_array().unwrap();
+        tools.iter().any(|one| one["function"]["name"] == tool)
+    };
+    let [first, second] = [&requests[0], &requests[1]];
+    for tool in ["run_command", "open_page", "list_windows", "look_at_screen"] {
+        assert!(has(first, tool) && has(second, tool), "{tool}");
+    }
+    assert!(!has(first, "click_in_page") && has(second, "click_in_page"));
+    assert!(!has(first, "use_control") && !has(second, "use_control"));
+}

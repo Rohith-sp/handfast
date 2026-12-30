@@ -86,7 +86,7 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 
 Stopping, measured on 2026-12-30 on Linux with the real program in a terminal and a scripted model: after Ctrl-C during `sleep`, handfast said "Stopped." and had ended within 5 ms in five of five runs, and the command was gone. Closing the terminal during a question used to leave handfast running with a busy processor core. It now ends within 5 ms too. Stopping during browser and desktop tasks with a real model is still open.
 
-Seen with the real model: a command that works without any output, such as `sleep`, counts as unchecked, so the model spent two more answers and ran a pointless command to prove it.
+Seen with the real model: a command that works without any output, such as `sleep`, counts as unchecked, so the model spent two more answers and ran a pointless command to prove it. Since then, `sleep` counts as reading, and the result of a silent command says at once that a change should be looked at. The two tasks above were measured before that and before the smaller requests.
 
 After the exit test, before Phase 3, in this order:
 

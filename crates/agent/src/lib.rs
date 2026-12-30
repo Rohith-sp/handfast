@@ -25,7 +25,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio_util::sync::CancellationToken;
-use tools::Call;
+use tools::{Call, Offered};
 
 /// After this many failures in a row, the task ends.
 const MOST_FAILURES: u32 = 8;
@@ -284,7 +284,11 @@ impl<U: User> Agent<'_, U> {
             self.directory.display()
         );
         let mut chat = ChatRequest::new(vec![ChatMessage::system(system), ChatMessage::user(task)])
-            .with_tools(tools::describe(self.model.sees_images()));
+            .with_tools(tools::describe(
+                self.model.sees_images(),
+                Offered::default(),
+            ));
+        let mut offered = Offered::default();
         let mut progress = Progress::default();
         let (mut reminders, mut corrections) = (0, 0);
         // Where the last image of the screen is in the chat.
@@ -510,6 +514,14 @@ impl<U: User> Agent<'_, U> {
                 responses.push(ToolResponse::from_tool_call(call, text));
             }
             chat = chat.append_message(responses);
+            let now = calls
+                .iter()
+                .filter_map(|call| Call::parse(call).ok())
+                .fold(offered, |offered, call| offered.after(&call));
+            if now != offered {
+                offered = now;
+                chat = chat.with_tools(tools::describe(self.model.sees_images(), offered));
+            }
             if let Some(image) = image {
                 // Old images cost a lot, and the model could confuse them.
                 if let Some(old) = shown {
@@ -734,7 +746,7 @@ impl<U: User> Agent<'_, U> {
             shows_state: worked && shows_state,
             image,
             text: if text.is_empty() {
-                "It worked, without any output.".into()
+                "It worked, without any output. If it changed something, look at the result.".into()
             } else {
                 text
             },

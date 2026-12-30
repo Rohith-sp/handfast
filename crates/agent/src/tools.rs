@@ -147,7 +147,39 @@ pub enum Call {
 
 /// Describes the tools to the model. Without `images`, it gets none that needs
 /// them.
-pub fn describe(images: bool) -> Vec<Tool> {
+/// Which tools the model gets. Most tasks need no page and no window, and every
+/// request holds all descriptions. So the others only come after the first use
+/// of a tool that such work begins with.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Offered {
+    pub pages: bool,
+    pub windows: bool,
+}
+
+impl Offered {
+    /// Adds what belongs to this call.
+    pub fn after(mut self, call: &Call) -> Self {
+        self.pages |= call.browse().is_some();
+        self.windows |= call.desktop().is_some();
+        self
+    }
+
+    fn has(self, tool: &str) -> bool {
+        match tool {
+            "read_page"
+            | "go_back"
+            | "click_in_page"
+            | "type_in_page"
+            | "choose_in_page"
+            | "press_enter_in_page" => self.pages,
+            "look_at_window" | "use_control" | "type_text" | "press_keys" | "scroll"
+            | "change_window" | "click" => self.windows,
+            _ => true,
+        }
+    }
+}
+
+pub fn describe(images: bool, offered: Offered) -> Vec<Tool> {
     let text = |description: &str| json!({ "type": "string", "description": description });
     let number = |description: &str| json!({ "type": "integer", "description": description });
     let path = || text("Relative to the task's folder, or a full path. `~` works.");
@@ -247,7 +279,7 @@ pub fn describe(images: bool) -> Vec<Tool> {
             "open_page",
             "Opens a web page in handfast's own browser and returns its text, with a number for \
              each link, button and field. It is not the user's own browser, and has \
-             its own logins.",
+             its own logins. After this, you get tools to click, type and choose in pages.",
             json!({
                 "address": text("Starts with https:// or http://."),
                 "new_tab": { "type": "boolean" },
@@ -305,7 +337,8 @@ pub fn describe(images: bool) -> Vec<Tool> {
         ),
         tool(
             "list_windows",
-            "Lists the open windows with their numbers. Use this before other desktop tools.",
+            "Lists the open windows with their numbers. After this, you get tools to read \
+             windows, use their controls, press keys, type and scroll.",
             json!({}),
             &[],
         ),
@@ -407,6 +440,7 @@ pub fn describe(images: bool) -> Vec<Tool> {
             ),
         ]);
     }
+    tools.retain(|tool| offered.has(tool.name.as_str()));
     tools
 }
 

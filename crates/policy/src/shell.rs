@@ -32,6 +32,7 @@ const READING: &[&str] = &[
     "realpath",
     "seq",
     "sha256sum",
+    "sleep",
     "stat",
     "tac",
     "tail",
