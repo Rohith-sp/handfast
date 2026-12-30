@@ -74,6 +74,16 @@ Rules for the later slices. Slice 4 follows them:
 
 The exit test is also the baseline for speed: write down the time, steps, tokens and cost of all five tasks.
 
+Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the time is waiting for its limit of 7000 input tokens a minute, so these times say little about handfast. The whole time also has the waiting for approvals. Groq took nothing from its cache.
+
+| Task | Date | Result | Whole time | Answers | Tokens in / out | Cost at the paid price |
+|---|---|---|---|---|---|---|
+| File: create a list, change it, check it | 2026-12-30 | done and checked | 80.6 s | 4 | 16105 / 157 | $0.0135 |
+| Shell | open | | | | | |
+| Browser | open | | | | | |
+| GUI | open | | | | | |
+| Mixed | open | | | | | |
+
 After the exit test, before Phase 3, in this order:
 
 1. Fix what the baseline shows to be slow. Candidates: safe groups of actions in one answer, and the fixed 300 ms waits. Done when the same five tasks still pass and the numbers before and after are written here.
