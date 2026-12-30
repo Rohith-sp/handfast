@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>handfast website</title>
+<meta name="claude:search" content="Website for handfast, an open-source desktop agent in early development. A living 3D ribbon mascot fills the first screen on a near-black ground: pull it, change its color, or play a sample task and approve or stop it. Below are how the agent acts, what always needs approval, and what is built so far. Also called a landing page or mascot demo.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500&family=Instrument+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#0b0f0c;--raised:#171d19;--line:#39423c;--pearl:#efe8dc;--quiet:#aeb5ac;--color:#19b5f1;--wait:#ffab1a;--bad:#ff6a5e;--ease:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--ground);color:var(--pearl);font:17px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Bodoni Moda",Didot,Georgia,serif;font-weight:500;line-height:1.05;letter-spacing:-.015em;margin:0;text-wrap:balance;font-variation-settings:"opsz" 20}
+h1{font-size:clamp(34px,3.9vw,52px)}h2{font-size:clamp(32px,4vw,50px)}
+h3{font-size:17px;font-weight:600;margin:0}p{margin:0;text-wrap:pretty;max-width:62ch}
+a{color:inherit;text-underline-offset:.25em}
+:focus-visible{outline:2px solid var(--pearl);outline-offset:3px;border-radius:4px}
+.in{max-width:1240px;margin:auto}
+.band{padding:clamp(56px,8vw,112px) max(5vw,16px)}
+button,.button{font:600 16px/1.2 "Instrument Sans",system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:6px;border:1px solid var(--line);background:var(--raised);color:var(--pearl);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;transition:transform .14s var(--ease),background-color .14s,border-color .14s}
+button:active,.button:active{transform:scale(.97)}
+button:disabled{opacity:.45;cursor:default;transform:none}
+.main{background:var(--pearl);color:#11150f;border-color:var(--pearl)}
+@media(hover:hover){button:hover:not(:disabled){border-color:var(--quiet)}.main:hover{background:#fff}}
+
+.hero{position:relative;min-height:min(100svh,940px);display:flex;flex-direction:column;padding:0 max(5vw,16px)}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
+.hero nav,.hero .in{position:relative;pointer-events:none;width:100%}
+.hero nav>*,.words>*,.panel{pointer-events:auto}
+nav{display:flex;align-items:center;gap:8px 24px;padding:16px 0;max-width:1240px;margin:0 auto}
+.name{display:flex;align-items:center;gap:8px;font:500 26px/1 "Bodoni Moda",Didot,serif;margin-right:auto;text-decoration:none}
+.name canvas{position:static;width:36px;height:36px}
+nav a:not(.name){min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+nav a:not(.name):hover{text-decoration:underline}
+.first{flex:1;display:grid;grid-template:"words box" 1fr "panel box" auto/minmax(0,6fr) minmax(0,8fr);gap:20px clamp(16px,3vw,48px);padding-bottom:clamp(24px,4vw,48px)}
+.words{grid-area:words;align-self:center;display:grid;gap:16px;justify-items:start}
+.words p{color:var(--quiet);max-width:50ch}
+.box{grid-area:box;min-height:360px;pointer-events:none}
+.panel{grid-area:panel;background:var(--raised);border-radius:10px;padding:18px;display:grid;gap:12px}
+.panel p{font-size:15px;color:var(--quiet)}
+#log{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px;min-height:78px;align-content:start}
+#log li:not(:last-child){color:var(--quiet)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#ask{border-left:0;background:#3a2a08;margin:0 -18px;padding:12px 18px;display:grid;gap:10px}
+#ask[hidden]{display:none}#ask p{color:#ffe0a6}
+
+.meet{padding-top:0}
+.states{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:24px clamp(24px,5vw,80px);margin-top:32px}
+fieldset{border:0;margin:0;padding:0}legend{padding:0;font-weight:600;margin-bottom:12px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick label{position:relative;cursor:pointer}
+.pick input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer;width:100%;height:100%}
+.pick span{display:flex;align-items:center;min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:6px;transition:background-color .14s,color .14s}
+.pick input:checked+span{background:var(--pearl);color:#11150f;border-color:var(--pearl)}
+.pick input:focus-visible+span{outline:2px solid var(--pearl);outline-offset:3px}
+.pick .dot{width:44px;padding:0;background:var(--c);border-color:transparent}
+.pick input:checked+.dot{background:var(--c);box-shadow:0 0 0 3px var(--ground),0 0 0 5px var(--pearl)}
+#now{font:500 clamp(24px,2.6vw,34px)/1.15 "Bodoni Moda",Didot,serif;color:var(--pearl);min-height:2.4em;margin-top:28px;max-width:26ch}
+.tune{display:grid;gap:24px;align-content:start}
+input[type=range]{width:100%;height:44px;accent-color:var(--pearl);margin:0}
+.dock{height:clamp(300px,46vw,520px)}
+
+.route{background:var(--color);color:#04141c}
+ol.steps{list-style:none;margin:clamp(32px,5vw,64px) 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid #04141c}
+.steps li{padding:18px 24px 0 0}.steps h3{font:500 28px/1.1 "Bodoni Moda",Didot,serif;margin-bottom:8px}
+.steps p{font-size:16px}
+.route .in>p{margin-top:20px;font-size:18px}
+
+.safe{background:var(--pearl);color:#11150f}
+.two{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px clamp(32px,7vw,112px)}
+.two>div>p{margin-top:20px}
+.asks{list-style:none;margin:0;padding:0;font:500 clamp(22px,2.4vw,31px)/1.2 "Bodoni Moda",Didot,serif}
+.asks li{padding:12px 0;border-bottom:1px solid #b9b1a2}.asks li:first-child{padding-top:0}
+dl{margin:32px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 20px}dt{font-weight:600}dd{margin:0}
+
+.built{list-style:none;padding:0;margin:clamp(32px,4vw,56px) 0 0}
+.built li{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr) minmax(0,7fr);gap:4px 24px;padding:16px 0;border-top:1px solid var(--line)}
+.built b{font-weight:600}.built li p{color:var(--quiet)}
+.built i{font-style:normal;color:var(--color)}.built .no{color:var(--quiet)}
+footer{border-top:1px solid var(--line);padding:32px max(5vw,16px)}
+footer .in{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center}
+footer p{color:var(--quiet);font-size:15px;margin-right:auto}
+
+@media(max-width:860px){
+.first{grid-template:"words" auto "box" minmax(270px,48vw) "panel" auto/minmax(0,1fr);gap:16px}.box{min-height:0}
+.words{padding-top:12px;gap:14px}
+.states,.two{grid-template-columns:minmax(0,1fr)}
+ol.steps{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}
+.built li{grid-template-columns:minmax(0,1fr) auto}.built li p{grid-column:1/-1}}
+@media(max-width:520px){nav a.far{display:none}ol.steps{grid-template-columns:minmax(0,1fr)}h1{font-size:36px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hero" id="top">
+  <canvas id="ribbon" role="img" aria-label="The handfast mascot, a two-sided ribbon. Its state is written below it."></canvas>
+  <nav aria-label="Main">
+    <a class="name" href="#top"><canvas id="mark" width="108" height="108" aria-hidden="true"></canvas>handfast</a>
+    <a class="far" href="#ribbon-states">Ribbon</a><a class="far" href="#how">How it works</a><a class="far" href="#safety">Safety</a><a href="https://github.com/Rohith-sp/handfast">GitHub</a>
+  </nav>
+  <div class="in first">
+    <div class="words">
+      <h1>Tell your computer what to do. Keep a hand on it.</h1>
+      <p>handfast is an open-source desktop agent. It works through your shell, files, browser and apps with the model you choose, and asks before anything risky. It is in early development, so there is nothing to install yet.</p>
+      <a class="button main" href="https://github.com/Rohith-sp/handfast">Follow it on GitHub</a>
+    </div>
+    <div class="box" id="box"></div>
+    <section class="panel" aria-label="Sample task">
+      <h3>“Rename the scans in Downloads by date and delete the duplicates”</h3>
+      <ul id="log" aria-live="polite"><li>This is a sample. Nothing on your computer changes.</li></ul>
+      <div id="ask" hidden><p>Delete 3 duplicate scans from Downloads for good?</p><div class="row"><button class="main" id="yes">Approve</button><button id="no">Deny</button></div></div>
+      <div class="row"><button id="play">Play the sample task</button><button id="stop" disabled>Stop</button></div>
+    </section>
+  </div>
+</header>
+
+<main>
+<section class="band meet" id="ribbon-states"><div class="in">
+  <h2>The ribbon shows what handfast is doing</h2>
+  <div class="states">
+    <div>
+      <div class="dock" id="dock"></div>
+      <p id="now" aria-live="polite"></p>
+    </div>
+    <div class="tune">
+      <fieldset><legend>State</legend><div class="pick" id="states"></div></fieldset>
+      <fieldset><legend>Color of the back</legend><div class="pick" id="colors"></div></fieldset>
+      <div><label for="lively"><b>Liveliness</b></label><input type="range" id="lively" min="0" max="1.6" step=".1" value="1"></div>
+      <p>Pull it, pluck it or brush past it. It is only play: touching the ribbon never starts, approves or changes a task.</p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band route" id="how"><div class="in">
+  <h2>It takes the most reliable way first</h2>
+  <p>Clicking on pictures of a screen is slow and easy to get wrong. handfast does that only when nothing better works, and looks at the result after each change.</p>
+  <ol class="steps">
+    <li><h3>Shell and files</h3><p>Commands, and reading, moving or editing files.</p></li>
+    <li><h3>Browser</h3><p>Links, buttons and forms, in a profile of its own.</p></li>
+    <li><h3>App controls</h3><p>The same names and buttons a screen reader uses.</p></li>
+    <li><h3>Screen</h3><p>An image, then the mouse and keyboard.</p></li>
+  </ol>
+</div></section>
+
+<section class="band safe" id="safety"><div class="in two">
+  <div>
+    <h2>Some things always need your yes</h2>
+    <p>Even in the freest mode. The rules are in the program, not only in what the model is told, and text on a web page or in a file can never approve anything.</p>
+    <dl><dt>Watch</dt><dd>reads and answers</dd><dt>Ask</dt><dd>asks before every change</dd><dt>Auto</dt><dd>asks before risky changes</dd><dt>Full</dt><dd>asks only for this list</dd></dl>
+    <p>Stop has its own way through the program. It has to take effect within half a second, even if the model hangs.</p>
+  </div>
+  <ul class="asks"><li>Payments and purchases</li><li>Sending messages or posting</li><li>Deleting for good</li><li>Entering logins</li><li>Changing security settings</li><li>Installing software</li><li>Anything as administrator</li><li>Running downloaded scripts</li></ul>
+</div></section>
+
+<section class="band" id="built"><div class="in">
+  <h2>What is built so far</h2>
+  <ul class="built" id="list"></ul>
+</div></section>
+</main>
+<footer><div class="in"><p>MIT license. Handfasting is the custom of tying two hands together with a ribbon.</p><a href="https://github.com/Rohith-sp/handfast">Source code</a><a href="#top">Back to the top</a></div></footer>
+
+<script src="ribbon.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const words = {
+  idle: ['Idle', 'Nothing to do. It rests in a loose loop.'],
+  thinking: ['Thinking', 'The model is thinking. It tries out loops.'],
+  shell: ['Shell', 'Running a command. One end taps away.'],
+  files: ['Files', 'Working with files. One end picks up and puts down.'],
+  browser: ['Browser', 'On a web page. One end rolls along.'],
+  desktop: ['Apps', 'Using an app. One end goes from place to place and presses.'],
+  approval: ['Needs your yes', 'Waiting for you. It holds the knot open and does not move.'],
+  done: ['Done', 'Done and checked. A strip pulled tight in a knot folds into a pentagon.'],
+  unchecked: ['Not checked', 'Finished, but nobody looked at the result. One end stays loose.'],
+  failed: ['Failed', 'It did not work. The knot has come undone.'],
+  stopped: ['Stopped', 'You stopped it. It goes slack at once.'],
+};
+const colors = { Kingfisher: '#19b5f1', Orchid: '#e0479e', Fern: '#4fc26b', Iris: '#8b7bff', Copper: '#d9824a' };
+$('states').innerHTML = Object.entries(words).map(([k, [name]]) => `<label><input type="radio" name="state" id="s-${k}" value="${k}"><span>${name}</span></label>`).join('');
+$('colors').innerHTML = Object.entries(colors).map(([name, c]) => `<label title="${name}"><input type="radio" name="color" id="c-${name}" value="${c}" aria-label="${name}"><span class="dot" style="--c:${c}"></span></label>`).join('');
+$('list').innerHTML = [
+  ['Desktop control', 'Works', 'Used on Fedora KDE. Automated tests also pass on X11, Windows and macOS.'],
+  ['Rules, approvals and audit log', 'Works in tests', 'Every tool needs a permit that only the rules can give out.'],
+  ['Agent for shell, files and apps', 'Works in tests', 'With a scripted model. No real model has been used yet.'],
+  ['Agent in the browser', 'Works in tests', 'On Linux and macOS. Two tests still fail on Windows.'],
+  ['Setup and tasks in a local web page', 'Planned', 'This ribbon is the first piece of it.'],
+  ['Phone app and encrypted relay', 'Planned', 'A small trial of the encryption worked on one computer.'],
+  ['Skills, schedules, voice and MCP', 'Planned', 'After the phone app.'],
+].map(([a, b, c]) => `<li><b>${a}</b><i class="${b === 'Planned' ? 'no' : ''}">${b}</i><p>${c}</p></li>`).join('');
+
+const saved = (() => { try { return JSON.parse(localStorage.getItem('ribbon')) || {}; } catch { return {}; } })();
+const save = () => { try { localStorage.setItem('ribbon', JSON.stringify(saved)); } catch { /* It works without. */ } };
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const ribbon = window.ribbon = new Ribbon($('ribbon'), { box: $('box'), still: calm.matches });
+calm.addEventListener('change', () => { ribbon.still = calm.matches; ribbon.wake(); });
+
+const tools = ['shell', 'files', 'browser', 'desktop'];
+const show = k => {
+  tools.includes(k) ? ribbon.set('acting', k) : ribbon.set(k);
+  $('s-' + k).checked = true; $('now').textContent = words[k][1];
+};
+const paint = c => {
+  ribbon.setColor(c); Ribbon.mark($('mark'), c); document.documentElement.style.setProperty('--color', c);
+  const at = [...document.querySelectorAll('[name=color]')].find(e => e.value === c); if (at) at.checked = true;
+};
+paint(Object.values(colors).includes(saved.color) ? saved.color : colors.Kingfisher);
+if (saved.lively >= 0 && saved.lively <= 1.6) { $('lively').value = saved.lively; ribbon.lively = +saved.lively; }
+$('colors').addEventListener('change', e => { saved.color = e.target.value; paint(saved.color); save(); });
+$('lively').addEventListener('input', e => { ribbon.lively = saved.lively = +e.target.value; save(); });
+$('states').addEventListener('change', e => { end(); show(e.target.value); });
+show('idle');
+
+// One ribbon for the whole page: it moves to where the reader is.
+const canvas = $('ribbon'), hero = canvas.parentElement, dock = $('dock');
+const move = (to, box) => { if (canvas.parentElement === to) return; to.prepend(canvas); ribbon.box = box; ribbon.held = null; ribbon.wake(); };
+dock.style.position = 'relative'; canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%';
+new IntersectionObserver(([e]) => e.isIntersecting ? move(dock, dock) : move(hero, $('box')), { rootMargin: '-35% 0px -35% 0px' }).observe(dock);
+
+let run = 0, answer = null;
+const say = text => { const li = document.createElement('li'); li.textContent = text; $('log').append(li); while ($('log').children.length > 3) $('log').firstChild.remove(); };
+const end = () => { run++; answer = null; $('ask').hidden = true; $('stop').disabled = true; $('play').disabled = false; };
+$('play').addEventListener('click', async () => {
+  end(); const me = run, wait = ms => new Promise(r => setTimeout(r, ms));
+  const step = async (state, text, ms) => { if (me !== run) return; show(state); say(text); await wait(ms); };
+  $('log').replaceChildren(); $('play').disabled = true; $('stop').disabled = false; $('play').textContent = 'Play it again';
+  await step('thinking', 'Sample: reading the task', 2600);
+  await step('shell', 'Listed 24 scans, 3 of them twice', 2400);
+  await step('files', 'Renaming 21 scans by date', 3200);
+  if (me !== run) return;
+  show('approval'); say('Waiting for your answer'); $('ask').hidden = false; $('stop').scrollIntoView({ block: 'nearest' });
+  const yes = await new Promise(r => { answer = r; });
+  if (me !== run) return;
+  $('ask').hidden = true; $('play').focus({ preventScroll: true });
+  if (yes) await step('files', 'Deleting 3 duplicates', 1600);
+  else say('You said no, so the duplicates stay');
+  if (me !== run) return;
+  show('done'); say(yes ? 'Done. Checked: 21 scans, no duplicates' : 'Done. Checked: 21 scans renamed, 3 duplicates kept'); end();
+});
+$('yes').addEventListener('click', () => answer?.(true));
+$('no').addEventListener('click', () => answer?.(false));
+$('stop').addEventListener('click', () => { end(); show('stopped'); say('Stopped'); $('play').focus({ preventScroll: true }); });
+}
+</script>
+</body>
+</html>
