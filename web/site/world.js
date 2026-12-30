@@ -5,12 +5,15 @@ class World {
     Object.assign(this, { canvas, base: color, color, spills: [], still: false }); this.x = canvas.getContext('2d');
     new ResizeObserver(() => { canvas.width = innerWidth; canvas.height = innerHeight; this.draw(performance.now()); }).observe(canvas);
   }
-  spill(color, px, py, time = 950) {
+  spill(color, px, py, time = 950, edge = null) {
     if (color === this.color) return;
     this.color = color;
     if (this.still) { this.base = color; this.spills = []; return this.draw(0); }
     const drops = Array.from({ length: 11 }, (_, k) => ({ a: k * .571 + Math.random() * .4, far: 1.1 + Math.random() * .3, size: .035 + Math.random() * .07 }));
-    this.spills.push({ color, px, py, time, drops, turn: Math.random() * 6, from: performance.now() });
+    const spill = { color, px, py, time, drops, turn: Math.random() * 6, from: performance.now() };
+    // A wave of another color can run ahead of it.
+    if (edge) { this.spills.push({ ...spill, color: edge }); spill.from += 150; }
+    this.spills.push(spill);
     if (!this.running) { this.running = true; requestAnimationFrame(t => this.tick(t)); }
   }
   tick(now) {

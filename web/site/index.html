@@ -6,11 +6,15 @@
 <title>handfast website</title>
 <meta name="claude:search" content="Website for handfast, an open-source desktop agent in early development. A glossy black shapeshifting 3D mascot leaps from section to section, turns into a terminal, a globe or a pointer, and floods the whole page with a new color like spilled ink. Play a sample task and approve or stop it, or dress up the mascot. Also called a landing page or mascot demo.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600&family=Instrument+Sans:wght@400;600&display=swap">
+<script>
+// Black from the first moment. If the rest does not load, the page shows anyway.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash) { document.documentElement.classList.add('opening'); setTimeout(() => window.world || document.documentElement.classList.remove('opening'), 5000); }
+</script>
 <style>
 @property --world{syntax:"<color>";inherits:true;initial-value:#19b5f1}
 :root{color-scheme:dark;--ink:#07090b;--pearl:#f6f2ea;--quiet:#b9c0c2;--world:#19b5f1;--ease:cubic-bezier(.23,1,.32,1);--spring:linear(0,.36 12%,.86 25%,1.08 36%,1.12 43%,1.03 60%,.985 72%,1);transition:--world .7s}
 *{box-sizing:border-box;min-width:0}
-html{scroll-behavior:smooth;background:var(--world)}
+html{scroll-behavior:smooth;background:var(--world)}html.opening{background:var(--ink)}
 body{margin:0;color:var(--pearl);font:17px/1.5 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,.giant,.name{font-family:Unbounded,"Arial Black",sans-serif;font-weight:600;letter-spacing:-.04em;margin:0}
 h1,h2{line-height:1.1;text-wrap:balance}h1{font-size:clamp(22px,min(2.7vw,4.6svh),40px);color:var(--ink)}h2{font-size:clamp(26px,2.9vw,40px)}.bold h2{font-size:clamp(26px,min(3.8vw,7svh),56px)}.bold p{font-size:19px}
@@ -21,7 +25,7 @@ a{color:inherit;text-underline-offset:.25em}
 #world,#mascot{position:fixed;inset:0;width:100%;height:100%;display:block}
 #world{z-index:-2}#mascot{z-index:1;touch-action:pan-y}
 /* The light of the room. It stays while the color changes. */
-.light{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90vmax 60vmax at 50% -8%,#ffffff4d,transparent 70%),linear-gradient(transparent 62%,#0000002b)}
+.light{position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(90vmax 60vmax at 50% -8%,#ffffff4d,transparent 70%),radial-gradient(130vw 46svh at 50% 112%,#00000026 99.6%,transparent),linear-gradient(transparent 62%,#0000001f)}
 
 /* Made of the same thing as the mascot: black, with a lamp on top and the room below. */
 .gloss{position:relative;background:radial-gradient(420px 300px at var(--mx,18%) var(--my,-10%),#ffffff1f,transparent 70%),linear-gradient(#22272b,#0c0f11 90px,var(--ink));border-radius:34px;box-shadow:inset 0 2px 1px -1px #ffffff9e,inset 0 -26px 44px -26px var(--world),inset 0 -2px 2px -1px var(--world),0 34px 60px -22px #0000008c}
@@ -54,6 +58,17 @@ section{position:relative;overflow-x:clip;padding:0 max(4vw,16px)}
 .card{padding:clamp(24px,2.8vw,42px);display:grid;gap:14px}
 .pair{display:grid;grid-template-columns:auto minmax(0,1fr);gap:14px 28px;align-items:start}
 .giant{position:relative;z-index:0;width:max-content;font-size:min(19cqw,22svh);line-height:1.12;color:#fff;white-space:nowrap;pointer-events:none;user-select:none;will-change:transform}
+
+/* What floats behind. Nearer things are larger, clearer and move more. */
+.back{position:absolute;inset:0;z-index:0;pointer-events:none}
+.back i{position:absolute;width:calc(var(--size)*1.25vmin);opacity:calc(.45 + var(--near)*.55);transform:translate(calc(var(--px,0)*var(--near)*-34px),calc(var(--py,0)*var(--near)*-26px + var(--slide,0)*var(--near)*-190px)) rotate(var(--turn)) scale(.35);transition:transform .9s var(--spring) calc(var(--k)*28ms)}
+.here .back i{transform:translate(calc(var(--px,0)*var(--near)*-34px),calc(var(--py,0)*var(--near)*-26px + var(--slide,0)*var(--near)*-190px)) rotate(var(--turn))}
+.back.set i{transition:transform .35s ease-out}
+.back b{display:block;animation:float calc(6s + var(--k)*.7s) ease-in-out calc(var(--k)*-1.3s) infinite alternate paused}.here .back b{animation-play-state:running}
+@keyframes float{from{transform:translateY(-9%) rotate(-5deg)}to{transform:translateY(9%) rotate(5deg)}}
+.back svg{display:block;width:100%;overflow:visible;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.back .a{fill:#ffffff47}.back .b{fill:#07090b2b}.back .c{fill:#ffffff8c}.back .l{stroke:#ffffffb8;stroke-width:9}.back .k{stroke:#07090b2b;stroke-width:5}.back .w{stroke:#ffffff5c;stroke-width:13}
+.back span{font:600 calc(var(--size)*.95vmin)/1 Unbounded,"Arial Black",sans-serif;color:#ffffff66;white-space:nowrap}
 
 .hero{height:100svh;min-height:520px;display:flex;flex-direction:column;padding-top:58px}
 .hero .giant{position:static;width:auto;font-size:min(16.8vw,31svh);text-align:center;letter-spacing:-.025em;display:flex;justify-content:center;margin:0 -4vw}
@@ -107,12 +122,16 @@ dl{grid-template-columns:auto minmax(0,1fr)}.pair{grid-template-columns:minmax(0
 @media(min-width:681px){html{scroll-snap-type:y proximity}section{scroll-snap-align:start}}
 @media(prefers-reduced-motion:no-preference){
 .hero .giant b{animation:drop .9s var(--spring) backwards;animation-delay:calc(var(--k)*45ms)}
+.opening .hero .giant b{animation:none;transform:translateY(-70vh)}.opening .panel,.opening nav{opacity:0}.panel,nav.gloss{transition:opacity .5s .25s}
+.room.here .giant b{animation:jump .8s var(--spring) backwards;animation-delay:calc(120ms + var(--k)*55ms)}
+@keyframes jump{from{transform:translateY(55%) scale(1.25,.3)}}
+.card{scale:.93 .97;transition:scale .9s var(--spring) .1s}.here .card{scale:1}
 @keyframes drop{from{transform:translateY(-60vh) scale(.7,1.5)}}
 /* Cards swing up as they come in. They can be read the whole time. */
 @supports(animation-timeline:view()){.in>.gloss{animation:swing linear both;animation-timeline:view();animation-range:entry 0% cover 34%;transform-origin:50% 100%}
 .in:not(.flip)>.gloss{--r:-9deg}.in.flip>.gloss{--r:9deg}
 @keyframes swing{from{transform:translateY(130px) rotate(var(--r)) scale(.8,.92)}62%{transform:translateY(-10px) rotate(calc(var(--r)*-.14)) scale(1.015,1)}}}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,:root{transition:none!important;animation:none!important}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,:root{transition:none!important;animation:none!important}.back i{transform:rotate(var(--turn))!important}}
 </style>
 </head>
 <body>
@@ -190,6 +209,7 @@ dl{grid-template-columns:auto minmax(0,1fr)}.pair{grid-template-columns:minmax(0
 
 <script src="mascot.js"></script>
 <script src="world.js"></script>
+<script src="props.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -233,48 +253,62 @@ let mine = Object.values(colors).includes(saved.color) ? saved.color : colors.Ki
 const sections = Object.fromEntries([...document.querySelectorAll('[data-room]')].map(e => [e.dataset.room, e]));
 const spot = () => sections[at].querySelector('.spot').getBoundingClientRect();
 // Where the mascot is: on the spot of its room, plus what is left of its leap.
-const leap = { x: 0, y: 0, vx: 0, vy: 0 };
-const box = { getBoundingClientRect() { const r = spot(); return { left: r.left + leap.x, top: r.top + leap.y, width: r.width, height: r.height }; } };
+const leap = { x: 0, y: 0, vx: 0, vy: 0, z: 0, vz: 0 };
+const box = { getBoundingClientRect() { const r = spot(), z = leap.z; return { left: r.left + leap.x - r.width * z / 2, top: r.top + leap.y - r.height * z / 2, width: r.width * (1 + z), height: r.height * (1 + z) }; } };
 const mascot = window.mascot = new Mascot($('mascot'), { box, still: calm.matches, ring: false, color: mine });
-const world = window.world = new World($('world'), mine);
+// It opens on black, where only the mascot can be seen, until it jumps.
+const ink = '#07090b';
+let opening = document.documentElement.classList.contains('opening') && scrollY < 40;
+document.documentElement.classList.toggle('opening', opening);
+const world = window.world = new World($('world'), opening ? ink : mine);
 world.still = calm.matches;
 calm.addEventListener('change', () => { mascot.still = world.still = calm.matches; mascot.wake(); });
 mascot.before = dt => {
-  if (mascot.still) leap.x = leap.y = leap.vx = leap.vy = 0;
+  if (mascot.still) leap.x = leap.y = leap.vx = leap.vy = leap.z = leap.vz = 0;
+  if (opening) return void (mascot.busy = true);
   for (let left = dt; left > 0; left -= .01) {
     const d = Math.min(left, .01);
-    for (const [p, v, k, drag] of [['x', 'vx', 46, 9.5], ['y', 'vy', 62, 10]]) { leap[v] = (leap[v] - leap[p] * k * d) * Math.exp(-drag * d); leap[p] += leap[v] * d; }
+    for (const [p, v, k, drag] of [['x', 'vx', 46, 9.5], ['y', 'vy', 62, 10], ['z', 'vz', 90, 8]]) { leap[v] = (leap[v] - leap[p] * k * d) * Math.exp(-drag * d); leap[p] += leap[v] * d; }
   }
   mascot.drift = [Math.max(-2, Math.min(2, leap.vx / 700)), Math.max(-1.5, Math.min(1.5, -leap.vy / 900))];
-  mascot.busy = Math.hypot(leap.x, leap.y, leap.vx * .1, leap.vy * .1) > .5;
+  mascot.busy = Math.hypot(leap.x, leap.y, leap.vx * .1, leap.vy * .1, leap.z * 99, leap.vz * 9) > .5;
 };
 
 const mark = c => Mascot.mark($('mark'), c, mascot.kind);
 // Makes the page and the mascot show the room the reader is in.
 const apply = () => {
   const { state, color } = rooms[at], c = floods[state] || color || mine, r = box.getBoundingClientRect();
-  if (state === 'stopped') leap.x = leap.y = leap.vx = leap.vy = 0;
+  if (opening) return;
+  if (state === 'stopped') leap.x = leap.y = leap.vx = leap.vy = leap.z = leap.vz = 0;
   mascot.setColor(color || mine); mascot.set(state);
-  world.spill(c, r.left + r.width / 2, r.top + r.height / 2, state === 'stopped' ? 320 : 950);
+  world.spill(c, r.left + r.width / 2, r.top + r.height / 2, state === 'stopped' ? 320 : 950, state === 'stopped' ? null : ink);
   document.documentElement.style.setProperty('--world', c); mark(c);
 };
 const show = (state, room = at) => { rooms[room].state = state; if (room === 'meet') { $('s-' + state).checked = true; $('now').textContent = words[state][1]; } if (room === at) apply(); };
+let settled = 0;
+const arrive = () => {
+  for (const [name, e] of Object.entries(sections)) { e.classList.toggle('here', name === at); e.querySelector('.back').classList.remove('set'); }
+  clearTimeout(settled); settled = setTimeout(() => sections[at].querySelector('.back').classList.add('set'), 1300);
+};
+const open = () => { if (!opening) return; opening = false; document.documentElement.classList.remove('opening'); mascot.hv = 5.5; mascot.tv += 5; leap.vz -= 1; apply(); };
 const enter = room => {
   if (room === at) return;
+  open();
   const old = box.getBoundingClientRect(); at = room; const now = spot();
   leap.x = old.left + old.width / 2 - now.left - now.width / 2; leap.y = old.top + old.height / 2 - now.top - now.height / 2;
   // After a long jump through the page it comes in from the edge.
-  leap.y = Math.max(-innerHeight, Math.min(innerHeight, leap.y)); leap.vy -= 900; mascot.held = null; mascot.tv += 3; mascot.busy = true;
-  apply(); mascot.wake();
+  leap.y = Math.max(-innerHeight, Math.min(innerHeight, leap.y)); leap.vy -= 900; leap.vz += 3.2; mascot.held = null; mascot.tv += 3; mascot.busy = true;
+  arrive(); apply(); mascot.wake();
 };
 const watch = new IntersectionObserver(all => { for (const e of all) if (e.isIntersecting) enter(e.target.dataset.room); }, { rootMargin: '-50% 0px -50% 0px' });
 Object.values(sections).forEach(e => watch.observe(e));
 
 // The words behind it slide with the page, against each other.
 const giants = [...document.querySelectorAll('.room .giant')];
+giants.forEach(g => g.replaceChildren(...[...g.textContent].map((c, k) => { const b = document.createElement('b'); b.textContent = c === ' ' ? '\u00a0' : c; b.style.setProperty('--k', k); return b; })));
 const slide = () => {
   mascot.touched = performance.now(); mascot.wake();
-  if (!calm.matches) giants.forEach((g, k) => { const r = g.closest('section').getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), free = g.parentElement.clientWidth - g.offsetWidth; g.style.transform = `translateX(${Math.max(0, free) * Math.min(1, Math.max(0, k % 2 ? 1.5 - 2 * q : 2 * q - .5))}px)`; });
+  if (!calm.matches) giants.forEach((g, k) => { const r = g.closest('section').getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) return; const q = (innerHeight - r.top) / (innerHeight + r.height), free = g.parentElement.clientWidth - g.offsetWidth; g.closest('section').querySelector('.back').style.setProperty('--slide', (q - .5).toFixed(3)); g.style.transform = `translateX(${Math.max(0, free) * Math.min(1, Math.max(0, k % 2 ? 1.5 - 2 * q : 2 * q - .5))}px)`; });
 };
 // Beside the mascot, every card fits the height of the window.
 const cards = [...document.querySelectorAll('.card, .hero .panel, .hero .words')], wide = matchMedia('(min-width: 681px)');
@@ -292,7 +326,9 @@ addEventListener('scroll', slide, { passive: true }); addEventListener('resize',
 const letters = [...document.querySelectorAll('.hero .giant b')];
 addEventListener('pointermove', e => {
   const card = e.target.closest?.('.gloss'); if (card) { const r = card.getBoundingClientRect(); card.style.setProperty('--mx', e.clientX - r.left + 'px'); card.style.setProperty('--my', e.clientY - r.top + 'px'); }
-  if (calm.matches || at !== 'hero' || e.pointerType === 'touch') return;
+  if (calm.matches || e.pointerType === 'touch') return;
+  const back = sections[at].querySelector('.back'); back.style.setProperty('--px', (e.clientX / innerWidth * 2 - 1).toFixed(3)); back.style.setProperty('--py', (e.clientY / innerHeight * 2 - 1).toFixed(3));
+  if (at !== 'hero') return;
   for (const b of letters) { const x = b.offsetLeft + b.offsetWidth / 2, y = b.offsetTop + b.offsetHeight / 2 - scrollY, near = Math.max(0, 1 - Math.hypot(e.clientX - x, (e.clientY - y) * .8) / (innerWidth * .15)); b.style.transform = near ? `scale(${1 + near * .16},${1 - near * .5})` : ''; }
 }, { passive: true });
 
@@ -304,7 +340,8 @@ $('colors').addEventListener('change', e => { mine = saved.color = e.target.valu
 if (saved.lively >= 0 && saved.lively <= 1.6) { $('lively').value = saved.lively; mascot.lively = +saved.lively; }
 $('lively').addEventListener('input', e => { mascot.lively = saved.lively = +e.target.value; save(); });
 $('states').addEventListener('change', e => show(e.target.value, 'meet'));
-show('idle', 'meet'); apply();
+show('idle', 'meet'); arrive(); apply();
+if (opening) { leap.z = .55; mascot.next = .25; setTimeout(open, 1150); addEventListener('pointerdown', open, { once: true }); addEventListener('keydown', open, { once: true }); }
 $('halt').addEventListener('click', () => { const on = rooms.halt.state !== 'stopped'; show(on ? 'stopped' : 'files', 'halt'); $('halt').textContent = on ? 'Go on' : 'Stop'; $('halt').classList.toggle('off', on); });
 
 let run = 0, answer = null;
