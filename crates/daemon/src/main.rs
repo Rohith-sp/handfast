@@ -87,6 +87,10 @@ struct Run {
     /// Ask after this many answers from the model. 40 if nothing is set.
     #[arg(long)]
     steps: Option<NonZeroU32>,
+    /// Shorten the conversation when it has about this many tokens. It must be
+    /// well below what the model can read. 100000 if nothing is set.
+    #[arg(long)]
+    context: Option<NonZeroU32>,
     /// Ask when the task has cost about this much. Needs both prices.
     #[arg(long)]
     spend: Option<f64>,
@@ -191,6 +195,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         key_variable,
         modes,
         steps,
+        context,
     } = settings.choose(&run, &file)?;
     let data = folders.data_dir().join("handfast");
     std::fs::create_dir_all(&data)?;
@@ -222,6 +227,7 @@ async fn do_task(run: Run) -> Result<ExitCode, Box<dyn Error>> {
         home,
         directory,
         steps,
+        context,
         secret_variables: {
             let mut names = settings.key_variables();
             names.push(key_variable);

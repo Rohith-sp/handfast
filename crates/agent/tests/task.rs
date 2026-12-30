@@ -337,3 +337,71 @@ async fn new_openai_models_get_marks_too() {
     assert_eq!(marks(&requests[1]), 2);
     assert_eq!(setup.log("model")[0]["tokens"]["cached"], 600);
 }
+
+#[tokio::test]
+async fn a_long_conversation_is_shortened() {
+    const LIMIT: usize = 9_000;
+    let read = |name: &str| Step::Call("read", json!({ "path": name }));
+    let write = json!({ "path": "made", "content": "x" });
+    let mut script = vec![Step::Call("write_file", write), read("made")];
+    script.extend((0..6).map(|number| read(&format!("part{number}"))));
+    script.push(Step::Say("All parts are read."));
+    let mut longest = Vec::new();
+    for context in [usize::MAX, LIMIT / 2] {
+        let mut setup = setup(Mode::Full, None, script.clone()).await;
+        setup.context = context;
+        for number in 0..6 {
+            let text = format!("{number} ").repeat(4_000);
+            std::fs::write(setup.home.join(format!("work/part{number}")), text).unwrap();
+        }
+        let outcome = setup.run().await;
+        let requests = setup.requests.lock().unwrap();
+        let sizes = requests.iter().map(|r| r["messages"].to_string().len() / 4);
+        longest.push(sizes.max().unwrap());
+        if context == usize::MAX {
+            continue;
+        }
+        // The task goes on to its end, and nothing is lost that the code knows.
+        assert_eq!(outcome, Outcome::Done("All parts are read.".into()));
+        let shortened = setup.log("shortened");
+        assert!(shortened.len() >= 2);
+        // The full text stays on disk.
+        assert!(shortened[0]["outcome"].to_string().contains("0 0 0 0"));
+        let last = requests.last().unwrap()["messages"].as_array().unwrap();
+        assert_eq!(last[1]["content"], "the task");
+        let summary = last[2]["content"].as_str().unwrap();
+        assert!(summary.contains("The summary by the model."));
+        assert!(summary.contains("work/made: worked"), "{summary}");
+    }
+    // Without this, the same task needs more than the model can read.
+    assert!(longest[0] > LIMIT && longest[1] < LIMIT, "{longest:?}");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn after_a_timeout_it_looks_before_it_repeats() {
+    let slow = || {
+        let command = "echo x >> count; sleep 20";
+        Step::Call("run_command", json!({ "command": command, "seconds": 1 }))
+    };
+    let look = || Step::Call("read", json!({ "path": "count" }));
+    let count = |setup: &support::Setup| {
+        let text = std::fs::read_to_string(setup.home.join("work/count")).unwrap();
+        text.lines().count()
+    };
+    let blind = setup(
+        Mode::Full,
+        Some(true),
+        vec![slow(), slow(), Step::Say("ok")],
+    )
+    .await;
+    blind.run().await;
+    assert_eq!(count(&blind), 1);
+    let told = blind.requests.lock().unwrap()[2].to_string();
+    assert!(told.contains("may have happened already"), "{told}");
+    // After a look, it is the model's choice.
+    let script = vec![slow(), slow(), look(), slow(), Step::Say("ok")];
+    let looks = setup(Mode::Full, Some(true), script).await;
+    looks.run().await;
+    assert_eq!(count(&looks), 2);
+}

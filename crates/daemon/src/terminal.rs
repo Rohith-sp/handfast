@@ -136,6 +136,7 @@ impl User for Terminal {
                 let cost = cost.map_or(String::new(), |cost| format!(", about {cost:.4} so far"));
                 println!("\n[model: {:.1} s{tokens}{cost}]", took.as_secs_f64());
             }
+            Event::Shortened => println!("[the conversation was shortened]"),
             Event::Said(text) => println!("{}", indent(text, usize::MAX)),
             Event::Doing(action) => println!("> {}", clean_line(&action.to_string())),
             Event::Finished {

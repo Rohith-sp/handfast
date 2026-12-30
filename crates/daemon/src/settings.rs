@@ -12,6 +12,7 @@ use std::{
 
 pub const KEY_VARIABLE: &str = "HANDFAST_API_KEY";
 const STEPS: u32 = 40;
+const CONTEXT: u32 = 100_000;
 
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -35,6 +36,8 @@ struct ModelSettings {
     input_price: Option<f64>,
     cached_price: Option<f64>,
     output_price: Option<f64>,
+    /// How long a conversation with it may get, in tokens.
+    context: Option<NonZeroU32>,
 }
 
 #[derive(Default, Deserialize)]
@@ -65,6 +68,7 @@ pub struct Chosen {
     pub key_variable: String,
     pub modes: Modes,
     pub steps: u32,
+    pub context: usize,
 }
 
 impl Settings {
@@ -115,6 +119,7 @@ impl Settings {
                 input_price: None,
                 cached_price: None,
                 output_price: None,
+                context: None,
                 ..own
             }
         } else {
@@ -165,6 +170,10 @@ impl Settings {
                     desktop: self.modes.desktop.into(),
                 },
             },
+            context: run
+                .context
+                .or(file.context)
+                .map_or(CONTEXT, NonZeroU32::get) as usize,
             steps: run
                 .steps
                 .or(self.limits.steps)
@@ -214,6 +223,7 @@ mod tests {
         images = false
         input_price = 1.0
         output_price = 2.0
+        context = 9000
 
         [limits]
         steps = 7
@@ -245,6 +255,7 @@ mod tests {
         assert_eq!(chosen.connection.model, "small");
         assert_eq!(chosen.key_variable, "MY_KEY");
         assert!(!chosen.connection.images && chosen.steps == 7);
+        assert_eq!(chosen.context, 9000);
         assert!(chosen.connection.budget.is_some_and(|b| b.limit == 0.5));
         let modes = Modes {
             shell: Mode::Watch,

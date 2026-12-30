@@ -268,7 +268,7 @@ Tested in Chromium 159 on Fedora, without a window and with one in a virtual X s
 
 ## 25. Speed: measure first, then cache (2026-12-30)
 
-Measuring, caching and skipping equal images are built and tested with a scripted model that speaks the protocols of OpenAI and Anthropic. No real provider has been used yet, so no gain is measured. The rest of the list is planned.
+Measuring, caching, skipping equal images, shortening and looking before repeating are built and tested with a scripted model that speaks the protocols of OpenAI and Anthropic. No real provider has been used yet, so no gain is measured. The rest of the list is planned.
 
 - The audit log has the milliseconds of every model answer and every action, without the time spent waiting for approval, and the tokens of every answer: read, from the cache, put into the cache, and written. The terminal shows them too.
 - The log also has a start entry with the model for each task, and an end entry with the outcome, the whole time and all tokens. That time includes waiting for approvals.
@@ -279,8 +279,10 @@ Measuring, caching and skipping equal images are built and tested with a scripte
 - Fewer answers from the model save more than faster tools. The loop already does several calls of one answer in order, so the instructions should ask for safe groups of actions with one look at the end. Reading in parallel saves little and is not planned.
 - The fixed waits of 300 ms after browser and desktop actions stay until they are measured. Without them, handfast could read the page from before the action, or miss that the screen changed. They may become a wait for a seen change. Only pure reads may skip them.
 - An image with exactly the same pixels as the last one is not sent again. The model gets a line saying so. A changed clock or blinking cursor is enough for a new image.
-- Long conversations are shortened to a summary of the goal, the verified results with references to their evidence, the current state and what is left. The full text stays on disk.
-- If it is unclear whether an action happened, for example after a timeout, handfast looks at the state before it repeats the action.
+- When a conversation has more than about 100000 tokens, or the number in `context`, handfast asks the same model for a summary: what the task needs, what the results have shown and where, the current state and what is left. The task itself stays word for word, and so does the current image. handfast adds its own record of the newest 40 changes and how they ended, so the model cannot get that part wrong. What the user said no to and whether the last change was checked are kept in the code, not in the summary.
+- The full text goes into the audit log, without images and with known kinds of secrets hidden. Only the user can read that file. It can hold private text from files and pages, and nothing removes old entries yet.
+- The number must be well below what the model can read, because handfast does not ask the provider for its limit. A small local model needs a lower one. The summary costs one request and counts as a step. How good real summaries are is not tested.
+- If it is unclear whether an action happened, for example after a timeout, exactly the same call is refused until something has shown the state. The code checks this for commands that took too long, for deleting, and for failed browser and desktop actions. Any successful look counts, also at something else, and a call that is only slightly different is not recognized.
 
 ## 26. One settings file (2026-12-30)
 
@@ -293,6 +295,7 @@ name = "the-model"
 key_variable = "MY_KEY"   # the name of the variable, never the key itself
 input_price = 1.0         # for a million tokens
 output_price = 4.0
+context = 100000            # shortens longer conversations, in tokens
 
 [limits]
 steps = 40

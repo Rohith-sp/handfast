@@ -16,6 +16,9 @@ const KEPT: usize = 8_000;
 /// that it started can keep the output open.
 const LAST_OUTPUT: Duration = Duration::from_millis(300);
 
+/// Begins the last line of a command that took too long.
+pub const TIMED_OUT: &str = "[stopped after ";
+
 /// Environment variables with these words are not passed on.
 const SECRET_WORDS: &[&str] = &["KEY", "TOKEN", "SECRET", "PASSW", "CREDENTIAL"];
 
@@ -154,7 +157,10 @@ pub async fn run(
         Ok(Ok(status)) if status.success() => return Ok(text),
         Ok(Ok(status)) => status.to_string(),
         Ok(Err(error)) => error.to_string(),
-        Err(_) => format!("stopped after {} seconds", limit.as_secs()),
+        Err(_) => {
+            let end = format!("{TIMED_OUT}{} seconds]", limit.as_secs());
+            return Err(format!("{text}\n{end}").trim_start().to_owned());
+        }
     };
     Err(format!("{text}\n[{failure}]").trim_start().to_owned())
 }

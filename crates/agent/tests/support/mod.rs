@@ -78,6 +78,7 @@ pub struct Setup {
     pub requests: Arc<Mutex<Vec<Value>>>,
     /// Of the scripted model.
     pub url: String,
+    pub context: usize,
 }
 
 pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Setup {
@@ -123,6 +124,7 @@ pub async fn setup(mode: Mode, approves: Option<bool>, script: Vec<Step>) -> Set
         home,
         requests,
         url,
+        context: usize::MAX,
     }
 }
 
@@ -135,6 +137,7 @@ impl Setup {
             home: self.home.clone(),
             directory: self.home.join("work"),
             steps: 12,
+            context: self.context,
             secret_variables: Vec::new(),
             desktop: &self.desktop,
             browser: &self.browser,
@@ -196,6 +199,8 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1", listener.local_addr().unwrap());
     tokio::spawn(async move {
+        // Summaries are extra, so that a script does not have to know when.
+        let mut summaries = 0;
         loop {
             let (mut stream, _) = listener.accept().await.unwrap();
             let mut data = Vec::new();
@@ -220,12 +225,23 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
             if !anthropic {
                 check_replies(&body);
             }
+            let messages = body["messages"].as_array().unwrap();
+            let summary = messages.last().unwrap()["content"]
+                .to_string()
+                .contains("Write that summary now");
+            // About as many as a real service would count.
+            let size = 1000.max(body["messages"].to_string().len() / 4);
             let number = {
                 let mut requests = requests.lock().unwrap();
                 requests.push(body);
                 requests.len()
             };
-            let step = script[(number - 1).min(script.len() - 1)].clone();
+            let step = if summary {
+                summaries += 1;
+                Step::Say("The summary by the model.")
+            } else {
+                script[(number - summaries - 1).min(script.len() - 1)].clone()
+            };
             let (status, message) = match step {
                 Step::Hang => {
                     tokio::spawn(async move {
@@ -248,9 +264,9 @@ pub async fn serve(script: Vec<Step>, requests: Arc<Mutex<Vec<Value>>>) -> Strin
                     "model": "scripted",
                     "choices": [{ "index": 0, "message": message, "finish_reason": "stop" }],
                     "usage": {
-                        "prompt_tokens": 1000,
+                        "prompt_tokens": size,
                         "completion_tokens": 10,
-                        "total_tokens": 1010,
+                        "total_tokens": size + 10,
                         "prompt_tokens_details": { "cached_tokens": 600 },
                     },
                 })
