@@ -88,6 +88,8 @@ Stopping, measured on 2026-12-30 on Linux with the real program in a terminal an
 
 Seen with the real model: a command that works without any output, such as `sleep`, counts as unchecked, so the model spent two more answers and ran a pointless command to prove it. Since then, `sleep` counts as reading, and the result of a silent command says at once that a change should be looked at. The two tasks above were measured before that and before the smaller requests.
 
+The smaller requests were confirmed at Groq on 2026-12-30: the first one had 1829 tokens instead of about 3900. Opening and reading example.com took 5.6 s with 4802 tokens in and 109 out. A search at Wikipedia found and opened the right article, and then failed, because the next request had 7159 tokens and the free plan allows 7000 a minute. handfast now cuts older results in such a case and asks again. That is tested with a scripted model only.
+
 After the exit test, before Phase 3, in this order:
 
 1. Fix what the baseline shows to be slow. Candidates: safe groups of actions in one answer, and the fixed 300 ms waits. Done when the same five tasks still pass and the numbers before and after are written here.

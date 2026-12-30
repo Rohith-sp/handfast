@@ -494,3 +494,37 @@ async fn tools_for_pages_come_after_the_first_page() {
     assert!(!has(first, "click_in_page") && has(second, "click_in_page"));
     assert!(!has(first, "use_control") && !has(second, "use_control"));
 }
+
+#[tokio::test]
+async fn old_results_are_cut_when_a_request_is_too_long() {
+    let read = |name: &str| Step::Call("read", json!({ "path": name }));
+    let files = |setup: &support::Setup| {
+        for name in ["first", "second"] {
+            let text = format!("{name} ").repeat(1_000);
+            std::fs::write(setup.home.join("work").join(name), text).unwrap();
+        }
+    };
+    let script = vec![
+        read("first"),
+        read("second"),
+        Step::Error(413),
+        Step::Say("ok"),
+    ];
+    let works = setup(Mode::Auto, None, script).await;
+    files(&works);
+    assert_eq!(works.run().await, Outcome::Answered("ok".into()));
+    {
+        let requests = works.requests.lock().unwrap();
+        let count = |request: &Value, word: &str| request.to_string().matches(word).count();
+        assert!(count(&requests[2], "first ") >= 1_000);
+        assert!(count(&requests[3], "first ") < 100);
+        // The newest one is what the model works with.
+        assert!(count(&requests[3], "second ") >= 1_000);
+        assert!(count(&requests[3], "the rest was left out") == 1);
+    }
+    // The newest one is cut only if nothing else helps, and then it ends.
+    let fails = setup(Mode::Auto, None, vec![read("first"), Step::Error(413)]).await;
+    files(&fails);
+    assert!(fails.try_run(&CancellationToken::new()).await.is_err());
+    assert_eq!(fails.requests.lock().unwrap().len(), 3);
+}

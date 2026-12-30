@@ -155,10 +155,7 @@ impl Model {
     }
 
     /// Asks the model, and tries again if the error may go away.
-    pub(crate) async fn ask(
-        &self,
-        chat: &ChatRequest,
-    ) -> std::result::Result<ChatResponse, String> {
+    pub(crate) async fn ask(&self, chat: &ChatRequest) -> Result<ChatResponse> {
         let mut pauses = RETRIES.iter();
         let mut waits = 0;
         loop {
@@ -166,7 +163,7 @@ impl Model {
             let error = match tokio::time::timeout(ANSWER_TIME, answer).await {
                 Ok(Ok(answer)) => return Ok(answer),
                 Ok(Err(error)) => error,
-                Err(_) => return Err("the model did not answer in time".into()),
+                Err(_) => return Err(Error::Model("the model did not answer in time".into())),
             };
             let pause = match told_to_wait(&error) {
                 Some(wait) => {
@@ -180,7 +177,8 @@ impl Model {
             };
             match pause {
                 Some(pause) => tokio::time::sleep(pause).await,
-                None => return Err(explain(&error)),
+                None if too_long(&error) => return Err(Error::TooLong(explain(&error))),
+                None => return Err(Error::Model(explain(&error))),
             }
         }
     }
@@ -197,6 +195,23 @@ fn told_to_wait(error: &genai::Error) -> Option<Duration> {
     }
     let seconds = webc_error.headers()?.get("retry-after")?.to_str().ok()?;
     seconds.trim().parse().ok().map(Duration::from_secs)
+}
+
+/// Whether the request has more text than the model or the plan allows.
+fn too_long(error: &genai::Error) -> bool {
+    let genai::Error::WebModelCall {
+        webc_error: webc::Error::ResponseFailedStatus { status, body, .. },
+        ..
+    } = error
+    else {
+        return false;
+    };
+    let says = |words: &str| body.to_lowercase().contains(words);
+    status.as_u16() == 413
+        || (status.as_u16() == 400
+            && (says("context_length_exceeded")
+                || says("maximum context length")
+                || says("prompt is too long")))
 }
 
 fn may_go_away(error: &genai::Error) -> bool {

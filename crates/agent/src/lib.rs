@@ -39,6 +39,10 @@ const FEWEST_MESSAGES: usize = 5;
 const LONGEST_SUMMARY: usize = 12_000;
 /// How many of its own actions handfast adds to a summary.
 const KEPT_ACTIONS: usize = 40;
+/// What stays of older results, and of the newest one, when a request was too
+/// long. In characters.
+const OLD_RESULT: usize = 300;
+const NEWEST_RESULT: usize = 4_000;
 /// About what an image counts, in tokens.
 const IMAGE_SIZE: usize = 2_000;
 
@@ -87,6 +91,9 @@ pub enum Error {
     Setup(String),
     #[error("{0}")]
     Model(String),
+    /// The conversation is too long for the model or the user's plan.
+    #[error("{0}")]
+    TooLong(String),
     #[error(transparent)]
     Policy(#[from] handfast_policy::Error),
 }
@@ -106,7 +113,7 @@ pub enum Event<'a> {
     },
     /// Text from the model.
     Said(&'a str),
-    /// The conversation was replaced with a summary.
+    /// The conversation was replaced with a summary, or old results were cut.
     Shortened,
     /// The checker looked at the work.
     Checked(&'a Verdict),
@@ -318,9 +325,17 @@ impl<U: User> Agent<'_, U> {
             common = mark_for_cache(&mut chat.messages, shown, common);
             if size > self.context && chat.messages.len() >= kept + FEWEST_MESSAGES {
                 let asking = chat.clone().append_message(ChatMessage::user(SUMMARIZE));
-                let (answer, _) = self
+                let answer = self
                     .ask("model", self.model, &asking, used, &mut spent, most_spent)
-                    .await?;
+                    .await;
+                let (answer, _) = match answer {
+                    Err(error @ Error::TooLong(_)) => {
+                        self.cut(&mut chat.messages, error)?;
+                        common = None;
+                        continue;
+                    }
+                    answer => answer?,
+                };
                 // If it calls a tool in spite of that, nothing happens.
                 let text = answer.texts().join("\n");
                 if text.trim().is_empty() {
@@ -346,9 +361,17 @@ impl<U: User> Agent<'_, U> {
                 // It counts as a step, and the limits come first.
                 continue;
             }
-            let (answer, tokens) = self
+            let answer = self
                 .ask("model", self.model, &chat, used, &mut spent, most_spent)
-                .await?;
+                .await;
+            let (answer, tokens) = match answer {
+                Err(error @ Error::TooLong(_)) => {
+                    self.cut(&mut chat.messages, error)?;
+                    common = None;
+                    continue;
+                }
+                answer => answer?,
+            };
             let text = answer.texts().join("\n");
             size = tokens.map_or(size + text.len() / 3, |tokens| {
                 tokens.input as usize + tokens.output as usize
@@ -381,7 +404,9 @@ impl<U: User> Agent<'_, U> {
                         let verdict = match answer {
                             Ok((answer, _)) => verdict(&answer.texts().join("\n")),
                             // The work is done, only the check is missing.
-                            Err(Error::Model(error)) => Verdict::Failed(error),
+                            Err(Error::Model(error) | Error::TooLong(error)) => {
+                                Verdict::Failed(error)
+                            }
                             Err(error) => return Err(error),
                         };
                         let word = match &verdict {
@@ -541,6 +566,18 @@ impl<U: User> Agent<'_, U> {
         }
     }
 
+    /// Makes a conversation shorter that was refused with `error`, which comes
+    /// back if there is nothing to cut.
+    fn cut(&self, messages: &mut [ChatMessage], error: Error) -> Result<()> {
+        let full = full_text(messages.get(2..).unwrap_or_default());
+        if !cut_results(messages, self.model.is_claude()) {
+            return Err(error);
+        }
+        self.policy.audit().write("shortened", None, &full)?;
+        self.user.event(Event::Shortened);
+        Ok(())
+    }
+
     /// Asks the user if the limit is reached, and gives the reason if the answer
     /// is no.
     async fn may_spend(
@@ -610,10 +647,14 @@ impl<U: User> Agent<'_, U> {
         most: Option<f64>,
     ) -> Result<(ChatResponse, Option<Tokens>)> {
         let started = Instant::now();
-        let answer = model
-            .ask(chat)
-            .await
-            .map_err(|error| Error::Model(self.policy.audit().redact(&error)))?;
+        let answer = model.ask(chat).await.map_err(|error| {
+            let hide = |text: String| self.policy.audit().redact(&text);
+            match error {
+                Error::Model(text) => Error::Model(hide(text)),
+                Error::TooLong(text) => Error::TooLong(hide(text)),
+                error => error,
+            }
+        })?;
         let took = started.elapsed();
         let tokens = model::tokens(&answer.usage);
         match tokens {
@@ -841,14 +882,55 @@ fn remove_image(messages: &mut [ChatMessage], image: usize, claude: bool) {
         return;
     };
     *old = ChatMessage::user("(From handfast: an older image was here.)");
-    if !claude {
-        return;
+    if claude {
+        remove_thoughts(later);
     }
-    for message in later {
+}
+
+fn remove_thoughts(messages: &mut [ChatMessage]) {
+    for message in messages {
         let parts = std::mem::take(&mut message.content).into_parts();
         let kept: Vec<ContentPart> = parts.into_iter().filter(|part| !is_thought(part)).collect();
         message.content = MessageContent::from_parts(kept);
     }
+}
+
+/// Cuts older results, and if there is nothing to cut, the newest ones. Returns
+/// whether anything got shorter.
+fn cut_results(messages: &mut [ChatMessage], claude: bool) -> bool {
+    let newest = messages
+        .iter()
+        .rposition(|message| message.role == ChatRole::Tool);
+    let Some((newest, older)) = newest
+        .and_then(|newest| messages.get_mut(..=newest))
+        .and_then(<[ChatMessage]>::split_last_mut)
+    else {
+        return false;
+    };
+    let mut cut = false;
+    for message in older {
+        cut |= cut_result(message, OLD_RESULT);
+    }
+    cut = cut || cut_result(newest, NEWEST_RESULT);
+    if cut && claude {
+        remove_thoughts(messages);
+    }
+    cut
+}
+
+fn cut_result(message: &mut ChatMessage, most: usize) -> bool {
+    const NOTE: &str = "\n(From handfast: the rest was left out, because the conversation was too \
+                        long. Read it again if you need it, in smaller parts.)";
+    let mut cut = false;
+    for part in message.content.iter_mut() {
+        if let ContentPart::ToolResponse(response) = part
+            && response.content.chars().count() > most + NOTE.len()
+        {
+            response.content = response.content.chars().take(most).collect::<String>() + NOTE;
+            cut = true;
+        }
+    }
+    cut
 }
 
 fn is_thought(part: &ContentPart) -> bool {
