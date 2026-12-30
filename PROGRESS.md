@@ -46,7 +46,7 @@ The macOS live tests run the same way, through `macOS live tests` and the `macos
 
 Still open from Phase 1: window control on GNOME, the untested items above, and repeating the Wayland live tests.
 
-## Phase 2: Agent core (in progress, on the `agent` branch)
+## Phase 2: Agent core (exit test passed on 2026-12-31, on the `agent` branch)
 
 Slices 1 to 5 are written: `handfast run "task"` works with a scripted model, including approvals in a pseudo-terminal and stopping by signal. The desktop tools of slice 4 pass their tests with a pretend desktop, see decision 23. On 2026-12-29 they also worked on real windows in a virtual X server: finding, moving and focusing windows, using controls, typing, clicking, images, and refusing a password box. This is `tests/screen.rs`, which CI does not run. Untested: a real model, and the desktop tools on Wayland, Windows, macOS and a real screen. The browser tools of slice 5 pass 9 tests in a real browser, without a window and in a virtual screen, see decision 24. CI runs them without a window. Slice 6 is written too, except for its checks with a real model. They come first in the exit test.
 
@@ -83,7 +83,9 @@ Baseline so far, with `qwen/qwen3.8-27b` at Groq on the free plan. Most of the t
 | Browser: search at Wikipedia by clicking and typing, open the article, find a year | 2026-12-30 | done and checked | 450.3 s | 11 | 58103 / 359 | $0.0479 |
 | GUI: 12 × 34 in KCalc on the real KDE desktop, without images | 2026-12-31 | **wrong**: said 420, not 408 | 378.8 s | 11 | 50893 / 832 | $0.0440 |
 | GUI again, with `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` at NVIDIA through OmniRoute, `--mode full` | 2026-12-31 | done and checked: 408 | about 24 s | 11 | 47874 / 993 | free |
-| Mixed | open | | | | | |
+| Mixed, same model and mode as the row above: count lines in a file, find a year at Wikipedia, multiply in KCalc, save the result and check the file | 2026-12-31 | done and checked: 7556 | 33.7 s | 11 | 77747 / 1272 | free |
+
+With this, all five tasks of the exit test have passed. The numbers of the mixed task are from the audit log. 39024 of its tokens came from the cache. Stopping within 500 ms was measured with a scripted model only.
 
 The GUI task failed although every action worked. The model pressed "Five" in place of "Four", which are next to each other in the list, and then reported the result without noticing. The approval had shown "Five" too. The list itself was right, checked with KCalc on a virtual screen. handfast only answered "Sent" and repeated the list of windows. It now names what was used and shows which values changed, so a wrong button is visible at once, and repeats the windows only if they changed. The task has to be run again.
 
