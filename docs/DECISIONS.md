@@ -315,3 +315,15 @@ Not built yet. WebGPU on Linux was still in progress in Chrome and Firefox in th
 ## 30. Phone video is decided by a test (2026-12-30)
 
 Phase 4 starts with a trial of H.264 through WebCodecs against JPEG or WebP images, both over the relay. Support is tested on the phone itself, not guessed from its version. Open questions: which H.264 encoder can be used and shipped on Fedora, and the delay on a real mobile network. The delay of WebRTC was not researched. The limits in decision 5 still apply.
+
+## 31. The mascot is a living ribbon (2026-12-30)
+
+Not built yet. The owner asked for a modern, unique and interactive mascot. It is the signature object of the brief, not a second figure next to it, because two would compete for attention and graphics time.
+
+- Handfasting is the custom of tying two hands together with a ribbon. So the mascot is one ribbon without a face, arms or legs. Its character comes from how it moves: curious, calm and exact. It ties a knot when something is really done.
+- Setup: it starts as a flat, still strip. A connected model wakes it, and each permission gives it one more way to move. A paired phone brings a second, smaller ribbon, and the two tie together. When the phone disconnects, they come apart.
+- Interaction: it notices the pointer, can be pulled, plucked and flicked, and springs back. Clicking it puts the cursor in the command input. All of this is play: it never starts, approves or changes a task. While an approval is open it does not react to play, so that nobody takes a touch for an answer. Approval stays a separate, labeled button.
+- It never covers text, asks for attention, or talks. It does not pretend to have feelings about the user. Everything it shows is also there in words.
+- The settings file can change its color, liveliness and sound, or turn it off. Reduced motion shows one still pose for each state. The phone gets a flat, light drawing of the same ribbon.
+- The app icon, the tray icon and the loading sign are made from the same ribbon.
+- It must keep to the limits of decision 29. Whether the ribbon is drawn as a mesh or in a shader is decided on the test page by measuring.

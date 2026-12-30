@@ -84,19 +84,19 @@ The exit test needs a model key from the owner, a spending limit, and a yes to u
 
 ## Phase 3: Local website (planned)
 
-Start with `docs/DESIGN.md`. It settles the shape, palette, type and motion of the signature object. The object follows these real states and nothing else:
+Start with `docs/DESIGN.md`. It settles the shape, palette, type and motion of the mascot, a living ribbon, see decision 31. Before the real interface, build it alone on a test page with every state and show it to the owner. Its state always comes from this table:
 
-| State | Comes from | What the object does |
+| State | Comes from | What the ribbon does |
 |---|---|---|
-| Idle | no task | Slow, almost still. Rendering drops to a few images a second |
-| Thinking | request sent, no answer yet | Folds inward. Streamed text gives it its rhythm |
-| Acting | `Doing` until `Finished` | Reaches outward, with a different gesture for shell, files, browser and desktop |
-| Waiting for approval | an open approval | Freezes and changes to the approval color, while the exact action and target come forward |
-| Done | `Done` | Settles into a solid form, and the evidence appears beside it |
-| Unchecked | `Unchecked` | Settles, but stays visibly open on one side |
-| Failed | `GaveUp` or an error | Loses its structure once, then rests in the danger color |
-| Stopped | `Stopped` | Goes still at once, without an ending animation |
-| Listening | the microphone is on | Follows the real sound level. Only once voice is built |
+| Idle | no task | Lies in a loose loop and breathes slowly. Looks toward the pointer now and then. Rendering drops to a few images a second when nothing happens |
+| Thinking | request sent, no answer yet | Folds through itself, as if trying out knots. Streamed text gives it its rhythm |
+| Acting | `Doing` until `Finished` | One end reaches out and works, with a different gesture for shell, files, browser and desktop |
+| Waiting for approval | an open approval | Freezes in the approval color and holds out an open knot, next to the exact action and target |
+| Done | `Done` | Pulls into a finished knot, and the evidence appears beside it |
+| Unchecked | `Unchecked` | Ties the knot, but one end stays loose |
+| Failed | `GaveUp` or an error | Comes undone once, then rests in the danger color |
+| Stopped | `Stopped` | Goes slack at once, without an ending animation |
+| Listening | the microphone is on | Ripples with the real sound level. Only once voice is built |
 
 An answer without changes returns to idle with the text in front. Every state is also shown in words.
 
@@ -108,6 +108,8 @@ Two more ideas for this phase:
 Done when, besides the exit test in the brief:
 
 - The object holds the limits of decision 29 on the development machine, measured over a whole task.
+- The owner has seen the mascot in every state and agreed to it.
+- Touching the mascot never starts, approves or changes anything in a task, shown by a test.
 - A click or key press shows a reaction within 100 ms, also while the model is working.
 - Stop reacts in the interface at once and takes effect within 500 ms.
 - Reduced motion, no WebGL, keyboard only and small windows were each checked with screenshots.
