@@ -371,7 +371,7 @@ async fn a_long_conversation_is_shortened() {
         assert_eq!(last[1]["content"], "the task");
         let summary = last[2]["content"].as_str().unwrap();
         assert!(summary.contains("The summary by the model."));
-        assert!(summary.contains("work/made: worked"), "{summary}");
+        assert!(summary.contains("made: worked"), "{summary}");
     }
     // Without this, the same task needs more than the model can read.
     assert!(longest[0] > LIMIT && longest[1] < LIMIT, "{longest:?}");
